@@ -1,0 +1,182 @@
+"use client"
+
+import Image from "next/image"
+import Link from "next/link"
+import { useFavorites } from "@/components/favorites-provider"
+import { Heart, ShoppingBag } from "lucide-react"
+
+import {
+  type Product,
+  SALES_ENABLED,
+  formatPrice,
+} from "@/lib/products"
+
+interface ProductCardProps {
+  product: Product
+  isFavorite?: boolean
+  onToggleFavorite?: (id: string) => void
+  onAddToCart?: (product: Product) => void
+  detailEnabled?: boolean
+}
+
+export function ProductCard({
+  product,
+  isFavorite: favoriteOverride,
+  onToggleFavorite: toggleOverride,
+  onAddToCart,
+  detailEnabled = false,
+}: ProductCardProps) {
+  const favorites = useFavorites()
+
+  const isFavorite =
+    favoriteOverride ?? favorites.isFavorite(product.id)
+
+  const onToggleFavorite =
+    toggleOverride ??
+    (favorites.isReady ? favorites.toggleFavorite : undefined)
+
+  const canPurchase =
+    SALES_ENABLED &&
+    product.price !== null &&
+    product.stock !== null &&
+    product.stock > 0 &&
+    Boolean(onAddToCart)
+
+  const hasDiscount =
+    product.price !== null &&
+    product.originalPrice !== undefined &&
+    product.originalPrice > product.price
+
+  const href = `/urun/${product.slug}`
+
+  const productImage = (
+    <div className="relative aspect-square overflow-hidden bg-[#EDEBE7]">
+      <Image
+        src={product.image}
+        alt={product.name}
+        fill
+        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+        className="object-cover transition-transform duration-500 group-hover:scale-105"
+      />
+    </div>
+  )
+
+  return (
+    <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#E2DED7] bg-[#FCFBF9] transition-all duration-300 hover:border-[#C6A47A] hover:shadow-[0_8px_25px_rgba(36,35,33,0.06)]">
+
+      {/* PRODUCT IMAGE */}
+      <div className="relative">
+        {detailEnabled ? (
+          <Link href={href}>{productImage}</Link>
+        ) : (
+          productImage
+        )}
+
+        {product.isNew && (
+          <span className="absolute left-3 top-3 rounded-md bg-[#242321] px-3 py-1.5 text-[10px] font-medium text-white">
+            Yeni
+          </span>
+        )}
+
+        <button
+          type="button"
+          disabled={!onToggleFavorite}
+          aria-pressed={isFavorite}
+          aria-label={
+            isFavorite
+              ? `${product.name} favorilerden çıkar`
+              : `${product.name} favorilere ekle`
+          }
+          onClick={() => onToggleFavorite?.(product.id)}
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-[#E2DED7] bg-[#FCFBF9] shadow-sm transition-all hover:border-[#B58B55] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Heart
+            size={17}
+            strokeWidth={1.5}
+            className={
+              isFavorite
+                ? "fill-[#B58B55] text-[#B58B55]"
+                : "text-[#51483D]"
+            }
+          />
+        </button>
+      </div>
+
+      {/* PRODUCT INFORMATION */}
+      <div className="flex flex-1 flex-col p-3 md:p-5">
+
+        <span className="text-[10px] font-medium tracking-[0.16em] text-[#957344]">
+          ROSVENA
+        </span>
+
+        <h3 className="mt-2 line-clamp-2 min-h-[40px] text-sm font-medium leading-5 text-[#242321] md:text-base">
+          {detailEnabled ? (
+            <Link href={href} className="hover:text-[#957344]">
+              {product.name}
+            </Link>
+          ) : (
+            product.name
+          )}
+        </h3>
+
+        {product.color && (
+          <p className="mt-1 text-xs text-[#77736D]">
+            {product.color}
+          </p>
+        )}
+
+        {/* PRICE */}
+        <div className="mt-auto pt-4">
+          {product.price !== null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-lg font-semibold text-[#242321]">
+                {formatPrice(product.price)}
+              </span>
+
+              {hasDiscount && product.originalPrice !== undefined && (
+                <span className="text-xs text-[#77736D] line-through">
+                  {formatPrice(product.originalPrice)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-xs text-[#77736D]">
+              Fiyat yakında açıklanacak
+            </span>
+          )}
+        </div>
+
+        {/* ADD TO CART */}
+        <button
+          type="button"
+          disabled={!canPurchase}
+          onClick={() => {
+            if (canPurchase) onAddToCart?.(product)
+          }}
+          className="mt-4 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#242321] px-2 py-3 text-xs font-medium text-white transition-colors hover:bg-[#987044] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D]"
+        >
+          <ShoppingBag size={15} strokeWidth={1.5} />
+
+          {!SALES_ENABLED
+            ? "Çok Yakında"
+            : product.stock === 0
+              ? "Stokta Yok"
+              : canPurchase
+                ? "Sepete Ekle"
+                : "Satışa Kapalı"}
+        </button>
+
+        {/* PRODUCT DETAILS */}
+        {detailEnabled && (
+          <Link
+            href={href}
+            className="mt-3 py-1 text-center text-xs font-medium text-[#51483D] transition-colors hover:text-[#987044]"
+          >
+            Ürünü İncele
+          </Link>
+        )}
+
+      </div>
+    </article>
+  )
+}

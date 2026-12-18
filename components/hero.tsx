@@ -15,7 +15,7 @@ const slides = [
       "Delme gerektirmeyen pratik çözümlerle banyonuzda estetiği ve düzeni bir araya getirin.",
     image: "/images/hero-banner.jpg",
     alt: "ROSVENA banyo düzenleyicileri",
-    link: "/urunler",
+    link: "/kategoriler/banyo",
     button: "Banyo Koleksiyonunu Keşfet",
   },
   {
@@ -25,7 +25,7 @@ const slides = [
       "Düzenli, kullanışlı ve estetik mutfak alanları için günlük hayatınızı kolaylaştıran çözümler.",
     image: "/images/hero-mutfak.png",
     alt: "ROSVENA mutfak düzenleyicileri",
-    link: "/urunler",
+    link: "/kategoriler/mutfak",
     button: "Mutfak Koleksiyonunu Keşfet",
   },
   {
@@ -35,7 +35,7 @@ const slides = [
       "Günlük yaşamınıza değer katan işlevsel detaylarla evinizde konforu ve düzeni keşfedin.",
     image: "/images/hero-ev-yasam.png",
     alt: "ROSVENA ev ve yaşam koleksiyonu",
-    link: "/urunler",
+    link: "/kategoriler/ev-yasam",
     button: "Koleksiyonu Keşfet",
   },
   {
@@ -45,7 +45,7 @@ const slides = [
       "Yaşam alanlarınızda daha fazla düzen ve ferahlık sağlayan sade, işlevsel çözümler.",
     image: "/images/hero-duzenleyiciler.png",
     alt: "ROSVENA düzenleyici koleksiyonu",
-    link: "/urunler",
+    link: "/kategoriler/duzenleyiciler",
     button: "Düzenleyicileri Keşfet",
   },
   {
@@ -55,7 +55,7 @@ const slides = [
       "Kişisel bakım alanlarınızı güzelleştiren, günlük rutininize düzen ve şıklık katan detaylar.",
     image: "/images/hero-kisisel-bakim.png",
     alt: "ROSVENA kişisel bakım düzenleyicileri",
-    link: "/urunler",
+    link: "/kategoriler/kisisel-bakim",
     button: "Koleksiyonu Keşfet",
   },
 ]

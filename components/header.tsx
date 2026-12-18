@@ -4,7 +4,8 @@
 import { Bodoni_Moda } from "next/font/google"
 import Link from "next/link"
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useFavorites } from "@/components/favorites-provider"
+import { useRouter, usePathname } from "next/navigation"
 import type { FormEvent } from "react"
 import {
   Search,
@@ -52,17 +53,29 @@ const categoryIcons = [
   Sparkle,
 ]
 
-function categoryHref(category: string, index: number) {
-  if (index === 0) return "/kategoriler"
+function categoryHref(category: string, _index: number) {
+  const categoryLinks: Record<string, string> = {
+    "Tüm Kategoriler": "/kategoriler",
+    "Banyo": "/kategoriler/banyo",
+    "Mutfak": "/kategoriler/mutfak",
+    "Düzenleyiciler": "/kategoriler/duzenleyiciler",
+    "Ev & Yaşam": "/kategoriler/ev-yasam",
+    "Kişisel Bakım": "/kategoriler/kisisel-bakim",
+    "Yeni Ürünler": "/kategoriler/yeni-urunler",
+  }
 
-  return `/kategoriler/${category
-    .toLowerCase()
-    .replace(/ & /g, "-")
-    .replace(/ /g, "-")}`
+  return categoryLinks[category] || "/kategoriler"
 }
 
 export function Header() {
   const router = useRouter()
+  const pathname = usePathname()
+  const { favoriteCount } = useFavorites()
+
+  const isActiveCategory = (category: string, index: number) => {
+    const href = categoryHref(category, index)
+    return pathname === href
+  }
 
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(false)
@@ -75,7 +88,11 @@ export function Header() {
     const query = searchQuery.trim()
     if (!query) return
 
-    router.push(`/urunler?ara=${encodeURIComponent(query)}`)
+    setIsMenuOpen(false)
+    setIsCategoriesOpen(false)
+    setIsCartOpen(false)
+
+    router.push(`/urunler?ara=${encodeURIComponent(query.slice(0, 120))}`)
   }
 
   const closeMenus = () => {
@@ -156,9 +173,11 @@ export function Header() {
 
               <input
                 type="search"
+                aria-label="Ürün ara"
+                maxLength={120}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Ürün, kategori veya marka ara..."
+                placeholder="Ürün veya kategori ara..."
                 className="w-full min-w-0 bg-transparent px-3 py-3 text-sm text-[#51483D] outline-none placeholder:text-[#9B8E7D]"
               />
 
@@ -189,20 +208,32 @@ export function Header() {
               </span>
             </button>
 
-            <button
-              type="button"
-              aria-label="Favoriler"
+            <Link
+              href="/favoriler"
+              aria-label={`Favoriler, ${favoriteCount} ürün`}
+              aria-current={pathname === "/favoriler" ? "page" : undefined}
               className={`hidden lg:flex ${actionButtonClass}`}
             >
-              <Heart
-                size={22}
-                strokeWidth={1.5}
-                className="transition-all duration-300 group-hover:scale-110 group-hover:fill-[#E8C58F]/20"
-              />
+              <div className="relative">
+                <Heart
+                  size={22}
+                  strokeWidth={1.5}
+                  className={`transition-all duration-300 group-hover:scale-110 ${
+                    favoriteCount > 0
+                      ? "fill-[#E8C58F]/20"
+                      : ""
+                  }`}
+                />
+
+                <span className="absolute -right-2 -top-2 flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[#E8C58F] px-1 text-[9px] font-bold text-[#211B14]">
+                  {favoriteCount}
+                </span>
+              </div>
+
               <span className="text-[10px] text-white/85 group-hover:text-[#F1D4A6]">
                 Favoriler
               </span>
-            </button>
+            </Link>
 
             {/* SEPET */}
             <div className="relative">
@@ -350,6 +381,8 @@ export function Header() {
 
             <input
               type="search"
+                aria-label="Ürün ara"
+                maxLength={120}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Ürün veya kategori ara..."
@@ -459,11 +492,23 @@ export function Header() {
               <li key={category} className="shrink-0">
                 <Link
                   href={categoryHref(category, index + 1)}
-                  className="group relative block whitespace-nowrap rounded-md px-2.5 py-3 text-[11px] font-medium tracking-wide text-[#51483D] transition-colors duration-300 hover:text-[#A98453] lg:px-3 lg:text-xs"
+                  aria-current={isActiveCategory(category, index + 1) ? "page" : undefined}
+                  className={`group relative block whitespace-nowrap rounded-md px-2.5 py-3 text-[11px] tracking-wide transition-colors duration-300 hover:text-[#A98453] lg:px-3 lg:text-xs ${
+                    isActiveCategory(category, index + 1)
+                      ? "font-semibold text-[#987044]"
+                      : "font-medium text-[#51483D]"
+                  }`}
                 >
                   {category}
 
-                  <span className="absolute bottom-1.5 left-3 right-3 h-px origin-center scale-x-0 bg-[#B58B55] transition-transform duration-300 group-hover:scale-x-100" />
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-1.5 left-3 right-3 h-[2px] origin-center rounded-full bg-[#B58B55] transition-transform duration-300 ${
+                      isActiveCategory(category, index + 1)
+                        ? "scale-x-100"
+                        : "scale-x-0 group-hover:scale-x-100"
+                    }`}
+                  />
                 </Link>
               </li>
             ))}
@@ -507,7 +552,12 @@ export function Header() {
                 <Link
                   href={categoryHref(category, index)}
                   onClick={closeMenus}
-                  className="group flex items-center justify-between border-b border-[#E9E1D6] px-4 py-3.5 text-[13px] font-medium tracking-wide text-[#51483D] transition-colors duration-300 last:border-0 hover:text-[#A98453]"
+                  aria-current={isActiveCategory(category, index) ? "page" : undefined}
+                  className={`group flex items-center justify-between border-b border-[#E9E1D6] px-4 py-3.5 text-[13px] tracking-wide transition-colors duration-300 last:border-0 hover:text-[#A98453] ${
+                    isActiveCategory(category, index)
+                      ? "rounded-md bg-[#EDE2D1] font-semibold text-[#987044]"
+                      : "font-medium text-[#51483D]"
+                  }`}
                 >
                   {category}
 
@@ -519,6 +569,25 @@ export function Header() {
                 </Link>
               </li>
             ))}
+
+            {/* MOBİL FAVORİLER */}
+            <li>
+              <Link
+                href="/favoriler"
+                onClick={closeMenus}
+                aria-current={pathname === "/favoriler" ? "page" : undefined}
+                className="flex items-center justify-between border-b border-[#E9E1D6] px-4 py-3.5 text-[13px] font-medium text-[#51483D] hover:text-[#987044]"
+              >
+                <span className="flex items-center gap-2">
+                  <Heart size={17} strokeWidth={1.5} />
+                  Favorilerim
+                </span>
+
+                <span className="rounded-full bg-[#EDE2D1] px-2.5 py-1 text-xs text-[#987044]">
+                  {favoriteCount}
+                </span>
+              </Link>
+            </li>
 
             {/* MOBİL MARKAMIZ */}
             <li>
