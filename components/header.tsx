@@ -3,8 +3,10 @@
 
 import { Bodoni_Moda } from "next/font/google"
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useFavorites } from "@/components/favorites-provider"
+import { useCart } from "@/components/cart-provider"
+import { MiniCartItems } from "@/components/mini-cart-items"
 import { useRouter, usePathname } from "next/navigation"
 import type { FormEvent } from "react"
 import {
@@ -71,6 +73,7 @@ export function Header() {
   const router = useRouter()
   const pathname = usePathname()
   const { favoriteCount } = useFavorites()
+  const cart = useCart()
 
   const isActiveCategory = (category: string, index: number) => {
     const href = categoryHref(category, index)
@@ -81,6 +84,22 @@ export function Header() {
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(false)
   const [isCartOpen, setIsCartOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
+
+  useEffect(() => {
+    if (!isCartOpen) return
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsCartOpen(false)
+      }
+    }
+
+    window.addEventListener("keydown", handleEscape)
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape)
+    }
+  }, [isCartOpen])
 
   const handleSearch = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -240,7 +259,7 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setIsCartOpen(!isCartOpen)}
-                aria-label="Sepeti aç"
+                aria-label={`Sepetim, ${cart.cartCount} ürün`}
                 aria-expanded={isCartOpen}
                 className={actionButtonClass}
               >
@@ -252,7 +271,7 @@ export function Header() {
                   />
 
                   <span className="absolute -right-2 -top-2 flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[#E8C58F] px-1 text-[9px] font-bold text-[#211B14] transition-transform duration-300 group-hover:scale-110">
-                    0
+                    {cart.cartCount}
                   </span>
                 </div>
 
@@ -271,7 +290,7 @@ export function Header() {
                     onClick={() => setIsCartOpen(false)}
                   />
 
-                  <div className="absolute right-0 top-[calc(100%+18px)] z-50 w-[320px] overflow-hidden rounded-[22px] border border-[#E8DDCE] bg-[#FCFAF6] text-[#29251F] shadow-[0_20px_70px_rgba(0,0,0,0.20)] animate-in fade-in slide-in-from-top-2 duration-200 md:w-[390px]">
+                  <div className="absolute right-0 top-[calc(100%+18px)] z-50 w-[320px] max-w-[calc(100vw-32px)] max-h-[75dvh] overflow-y-auto rounded-[22px] border border-[#E8DDCE] bg-[#FCFAF6] text-[#29251F] shadow-[0_20px_70px_rgba(0,0,0,0.20)] animate-in fade-in slide-in-from-top-2 duration-200 md:w-[390px]">
 
                     <div className="flex items-center justify-between border-b border-[#EAE2D7] px-6 py-5">
                       <div>
@@ -281,7 +300,7 @@ export function Header() {
                           </h3>
 
                           <span className="rounded-full bg-[#F0E8DC] px-2 py-0.5 text-[10px] font-medium text-[#98764D]">
-                            0 ürün
+                            {cart.cartCount} ürün
                           </span>
                         </div>
 
@@ -300,6 +319,15 @@ export function Header() {
                       </button>
                     </div>
 
+                    {!cart.isReady ? (
+                      <div className="px-7 py-10 text-center text-xs text-[#887E72]">
+                        Sepetiniz yükleniyor...
+                      </div>
+                    ) : cart.items.length > 0 ? (
+                      <MiniCartItems
+                        onClose={() => setIsCartOpen(false)}
+                      />
+                    ) : (
                     <div className="px-7 py-10 text-center">
                       <div className="relative mx-auto mb-6 flex h-[88px] w-[88px] items-center justify-center rounded-full border border-[#E8D9C3] bg-gradient-to-br from-[#F6F0E7] to-[#EDE2D1]">
                         <ShoppingCart
@@ -339,6 +367,8 @@ export function Header() {
                         SADELİK · ESTETİK · İŞLEVSELLİK
                       </p>
                     </div>
+
+                    )}
 
                     <div className="border-t border-[#EAE2D7] bg-[#F7F3EC] px-5 py-3.5 text-center">
                       <p className="font-serif text-[12px] tracking-wide text-[#88765E]">

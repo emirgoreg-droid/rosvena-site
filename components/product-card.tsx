@@ -3,7 +3,14 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useFavorites } from "@/components/favorites-provider"
-import { Heart, ShoppingBag } from "lucide-react"
+import { useCart } from "@/components/cart-provider"
+import {
+  Heart,
+  ShoppingBag,
+  Minus,
+  Plus,
+  Trash2,
+} from "lucide-react"
 
 import {
   type Product,
@@ -23,7 +30,6 @@ export function ProductCard({
   product,
   isFavorite: favoriteOverride,
   onToggleFavorite: toggleOverride,
-  onAddToCart,
   detailEnabled = false,
 }: ProductCardProps) {
   const favorites = useFavorites()
@@ -35,12 +41,24 @@ export function ProductCard({
     toggleOverride ??
     (favorites.isReady ? favorites.toggleFavorite : undefined)
 
+  const cart = useCart()
+
+  const isDemo =
+    process.env.NODE_ENV === "development" &&
+    product.id.startsWith("demo-")
+
+  const purchaseEnabled = SALES_ENABLED || isDemo
+
+  const cartQuantity = cart.getQuantity(product.id)
+
   const canPurchase =
-    SALES_ENABLED &&
-    product.price !== null &&
+    purchaseEnabled &&
+    cart.canAdd(product.id)
+
+  const stockLimitReached =
     product.stock !== null &&
     product.stock > 0 &&
-    Boolean(onAddToCart)
+    cartQuantity >= product.stock
 
   const hasDiscount =
     product.price !== null &&
@@ -146,25 +164,107 @@ export function ProductCard({
           )}
         </div>
 
-        {/* ADD TO CART */}
-        <button
-          type="button"
-          disabled={!canPurchase}
-          onClick={() => {
-            if (canPurchase) onAddToCart?.(product)
-          }}
-          className="mt-4 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#242321] px-2 py-3 text-xs font-medium text-white transition-colors hover:bg-[#987044] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D]"
-        >
-          <ShoppingBag size={15} strokeWidth={1.5} />
+        {/* ADD TO CART / QUANTITY SELECTOR */}
+        <div className="mt-4">
 
-          {!SALES_ENABLED
-            ? "Çok Yakında"
-            : product.stock === 0
-              ? "Stokta Yok"
-              : canPurchase
-                ? "Sepete Ekle"
-                : "Satışa Kapalı"}
-        </button>
+          {purchaseEnabled && cart.isReady && cartQuantity > 0 ? (
+
+            <div className="flex h-[42px] w-full items-center overflow-hidden rounded-md border border-[#242321] bg-[#FCFBF9]">
+
+              <button
+                type="button"
+                aria-label={
+                  cartQuantity === 1
+                    ? `${product.name} sepetten kaldır`
+                    : `${product.name} adedini azalt`
+                }
+                onClick={() => {
+                  if (cartQuantity === 1) {
+                    cart.removeFromCart(product.id)
+                  } else {
+                    cart.updateQuantity(
+                      product.id,
+                      cartQuantity - 1
+                    )
+                  }
+                }}
+                className="flex h-full w-10 shrink-0 items-center justify-center bg-[#242321] text-white transition-colors hover:bg-[#987044] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B58B55] md:w-12"
+              >
+                {cartQuantity === 1 ? (
+                  <Trash2 size={15} strokeWidth={1.5} />
+                ) : (
+                  <Minus size={16} strokeWidth={1.5} />
+                )}
+              </button>
+
+              <span
+                aria-live="polite"
+                className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs font-medium tabular-nums text-[#242321] md:text-sm"
+              >
+                {cartQuantity}
+                <span className="text-[10px] font-normal text-[#77736D] md:text-xs">
+                  Adet
+                </span>
+              </span>
+
+              <button
+                type="button"
+                aria-label={`${product.name} adedini artır`}
+                disabled={!cart.canAdd(product.id)}
+                onClick={() => {
+                  if (cart.canAdd(product.id)) {
+                    cart.addToCart(product.id)
+                  }
+                }}
+                className="flex h-full w-10 shrink-0 items-center justify-center bg-[#242321] text-white transition-colors hover:bg-[#987044] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B58B55] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D] md:w-12"
+              >
+                <Plus size={16} strokeWidth={1.5} />
+              </button>
+
+            </div>
+
+          ) : (
+
+            <button
+              type="button"
+              disabled={!canPurchase}
+              onClick={() => {
+                if (canPurchase) {
+                  cart.addToCart(product.id)
+                }
+              }}
+              className="flex h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#242321] px-2 text-xs font-medium text-white transition-colors hover:bg-[#987044] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B58B55] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D]"
+            >
+              <ShoppingBag size={15} strokeWidth={1.5} />
+
+              {!purchaseEnabled
+                ? "Çok Yakında"
+                : !cart.isReady
+                  ? "Yükleniyor..."
+                  : product.stock === 0
+                    ? "Stokta Yok"
+                    : canPurchase
+                      ? "Sepete Ekle"
+                      : "Satışa Kapalı"}
+            </button>
+
+          )}
+
+          {/* FIXED HEIGHT STATUS AREA */}
+          <div
+            aria-live="polite"
+            className="mt-2 flex h-8 items-center justify-center text-center text-[10px] leading-4 text-[#957344] md:text-[11px]"
+          >
+            {purchaseEnabled && cartQuantity > 0 && (
+              <span>
+                {stockLimitReached
+                  ? "Stok sınırına ulaşıldı."
+                  : `Sepetinizde ${cartQuantity} adet bulunuyor.`}
+              </span>
+            )}
+          </div>
+
+        </div>
 
         {/* PRODUCT DETAILS */}
         {detailEnabled && (

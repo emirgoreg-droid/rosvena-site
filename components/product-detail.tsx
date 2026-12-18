@@ -4,6 +4,8 @@ import Image from "next/image"
 import Link from "next/link"
 import { useState } from "react"
 import { useFavorites } from "@/components/favorites-provider"
+import { useCart } from "@/components/cart-provider"
+import { SALES_ENABLED } from "@/lib/products"
 import {
   ChevronRight,
   Heart,
@@ -39,6 +41,18 @@ export function ProductDetail({
   isDemo = false,
 }: ProductDetailProps) {
   const favorites = useFavorites()
+  const cart = useCart()
+
+  const purchaseEnabled =
+    SALES_ENABLED ||
+    (process.env.NODE_ENV === "development" && isDemo)
+
+  const cartQuantity = cart.getQuantity(product.id)
+
+  const remainingStock = Math.max(
+    0,
+    (product.stock ?? 0) - cartQuantity
+  )
   const isFavorite = favorites.isFavorite(product.id)
 
   const images = Array.from(
@@ -293,11 +307,31 @@ export function ProductDetail({
               <div className="mt-6 flex gap-3">
                 <button
                   type="button"
-                  disabled
-                  className="flex min-h-[54px] flex-1 cursor-not-allowed items-center justify-center gap-3 rounded-md bg-[#E5E1DA] px-5 text-sm font-medium text-[#77736D]"
+                  disabled={
+                    !purchaseEnabled ||
+                    !cart.canAdd(product.id, quantity)
+                  }
+                  onClick={() => {
+                    if (
+                      purchaseEnabled &&
+                      cart.canAdd(product.id, quantity)
+                    ) {
+                      cart.addToCart(product.id, quantity)
+                      setQuantity(1)
+                    }
+                  }}
+                  className="flex min-h-[54px] flex-1 items-center justify-center gap-3 rounded-md bg-[#242321] px-5 text-sm font-medium text-white transition-colors hover:bg-[#987044] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D]"
                 >
                   <ShoppingBag size={19} strokeWidth={1.5} />
-                  Çok Yakında
+                  {!purchaseEnabled
+                    ? "Çok Yakında"
+                    : !cart.isReady
+                      ? "Yükleniyor..."
+                      : remainingStock === 0
+                        ? "Stok Sınırına Ulaşıldı"
+                        : cart.canAdd(product.id, quantity)
+                          ? "Sepete Ekle"
+                          : "Adedi Kontrol Edin"}
                 </button>
 
                 <button
@@ -324,9 +358,26 @@ export function ProductDetail({
                 </button>
               </div>
 
-              <p className="mt-4 text-xs leading-5 text-[#77736D]">
-                Ürünlerimiz satışa hazırlanıyor.
+              <p
+                aria-live="polite"
+                className="mt-4 text-xs leading-5 text-[#77736D]"
+              >
+                {!purchaseEnabled
+                  ? "Ürünlerimiz satışa hazırlanıyor."
+                  : cartQuantity > 0
+                    ? `Sepetinizde ${cartQuantity} adet bulunuyor.`
+                    : isDemo
+                      ? "Temsili ürün — Sepet testi."
+                      : "Ürün adedini seçerek sepete ekleyebilirsiniz."}
               </p>
+
+              {purchaseEnabled &&
+                quantity > remainingStock &&
+                remainingStock > 0 && (
+                  <p className="mt-2 text-xs text-[#957344]">
+                    En fazla {remainingStock} adet daha ekleyebilirsiniz.
+                  </p>
+                )}
 
               {product.sku && (
                 <p className="mt-5 text-xs text-[#77736D]">

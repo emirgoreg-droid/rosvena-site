@@ -4,6 +4,7 @@ import { Playfair_Display, Inter } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import RosvenaAIChat from '../components/rosvena-ai-chat'
 import { FavoritesProvider } from '@/components/favorites-provider'
+import { CartProvider } from '@/components/cart-provider'
 import './globals.css'
 
 const playfair = Playfair_Display({
@@ -36,7 +37,9 @@ export default function RootLayout({
     <html lang="tr" className={`${playfair.variable} ${inter.variable}`}>
       <body className="font-sans antialiased">
         <FavoritesProvider>
-          {children}
+          <CartProvider>
+            {children}
+          </CartProvider>
         </FavoritesProvider>
         <RosvenaAIChat />
         {process.env.NODE_ENV === 'production' && <Analytics />}
