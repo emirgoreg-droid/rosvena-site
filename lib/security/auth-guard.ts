@@ -8,7 +8,32 @@ import { consumeAuthRateLimit } from "@/lib/security/consume-auth-rate-limit"
 
 export async function trustedOrigin() {
   try {
-    return (await headers()).get("origin") === getSiteUrl()
+    const h = await headers()
+    const origin = h.get("origin")
+    const expected = getSiteUrl()
+
+    if (origin === expected) return true
+
+    const name = process.env.CODESPACE_NAME
+    const domain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
+
+    if (
+      process.env.NODE_ENV !== "development" ||
+      !name ||
+      !domain
+    ) {
+      return false
+    }
+
+    const codespacesHost = `${name}-3000.${domain}`
+
+    return (
+      expected === `https://${codespacesHost}` &&
+      origin === "http://localhost:3000" &&
+      h.get("x-forwarded-host") === codespacesHost &&
+      h.get("x-forwarded-proto") === "https" &&
+      h.get("sec-fetch-site") === "same-origin"
+    )
   } catch {
     return false
   }

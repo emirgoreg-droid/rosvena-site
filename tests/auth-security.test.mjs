@@ -25,7 +25,7 @@ const doubles = {
   "@/components/account/login-form": "export const LoginForm = () => null",
   "@supabase/ssr": "export const createServerClient = (url, key, options) => globalThis.mock.ssr(options)",
   "next/cache": "export const revalidatePath = path => globalThis.mock.refreshed = path",
-  "next/headers": "export const cookies = async () => globalThis.jar; export const headers = async () => new Headers({origin: globalThis.mock.origin})",
+  "next/headers": "export const cookies = async () => globalThis.jar; export const headers = async () => new Headers({origin: globalThis.mock.origin, ...globalThis.mock.forwarded})",
   "next/navigation": "export function redirect(path) { throw new Error('redirect:' + path) }",
   "@/lib/supabase/server": "export const createClient = async () => ({ auth: globalThis.mock.browser, rpc: globalThis.mock.rpc, from: globalThis.mock.from })",
   "next/link": `import { createElement } from "${import.meta.resolve("react")}"
@@ -62,6 +62,7 @@ const { default: loginPage } = await import("../app/giris-yap/page.tsx")
 const { default: account } = await import("../app/hesabim/page.tsx")
 const { canRecover } = await import("../lib/security/recovery.ts")
 const { getSiteUrl } = await import("../lib/supabase/site-url.ts")
+const { trustedOrigin } = await import("../lib/security/auth-guard.ts")
 const { POST } = await import("../app/api/chat/route.ts")
 const { reserveChat } = await import("../lib/security/chat-guard.ts")
 const { createClient: serverClient } = await import("../lib/supabase/server.ts")
@@ -931,4 +932,37 @@ test("iki sekme aynı misafir listesini bir kez sahiplenir ve cihazlar aynı hes
   await other.store.toggle("demo-2")
   await a.store.load()
   assert.deepEqual(a.latest().ids, ["demo-1","demo-2"])
+})
+
+test("Codespaces origin istisnasi yalniz guvenli gelistirme ortaminda calisir", async () => {
+  process.env.CODESPACE_NAME = "rosvena-test"
+  process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN = "app.github.dev"
+  process.env.ROSVENA_SITE_URL = "https://rosvena-test-3000.app.github.dev"
+
+  state.origin = "http://localhost:3000"
+  state.forwarded = {
+    "x-forwarded-host": "rosvena-test-3000.app.github.dev",
+    "x-forwarded-proto": "https",
+    "sec-fetch-site": "same-origin",
+  }
+
+  assert.equal(await trustedOrigin(), true)
+
+  process.env.NODE_ENV = "production"
+  assert.equal(await trustedOrigin(), false)
+  process.env.NODE_ENV = "development"
+
+  for (const [key, value] of [
+    ["x-forwarded-host", "other.invalid"],
+    ["x-forwarded-proto", "http"],
+    ["sec-fetch-site", "cross-site"],
+  ]) {
+    const old = state.forwarded[key]
+    state.forwarded[key] = value
+    assert.equal(await trustedOrigin(), false)
+    state.forwarded[key] = old
+  }
+
+  state.origin = "https://other.invalid"
+  assert.equal(await trustedOrigin(), false)
 })
