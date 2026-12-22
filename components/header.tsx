@@ -130,7 +130,7 @@ export function Header() {
         <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-9 px-8 py-2 text-[11px] font-medium text-white/85 lg:text-xs">
           <div className="flex items-center gap-2">
             <Truck size={15} className="text-[#E8C58F]" />
-            <span>1000 TL ve üzeri siparişlerde ücretsiz kargo</span>
+            <span>ROSVENA koleksiyonunu keşfedin</span>
           </div>
 
           <span className="h-4 w-px bg-white/20" />
@@ -321,7 +321,7 @@ export function Header() {
 
                     {!cart.isReady ? (
                       <div className="px-7 py-10 text-center text-xs text-[#887E72]">
-                        Sepetiniz yükleniyor...
+                        {cart.failed ? "Sepet yüklenemedi." : "Sepetiniz yükleniyor..."}
                       </div>
                     ) : cart.items.length > 0 ? (
                       <MiniCartItems

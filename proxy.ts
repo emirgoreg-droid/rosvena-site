@@ -41,6 +41,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/hesabim/:path*",
+    "/siparis-hazirla/:path*",
+    "/yonetim/:path*",
     "/giris-yap/:path*",
     "/uye-ol/:path*",
     "/sifremi-unuttum/:path*",

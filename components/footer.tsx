@@ -12,11 +12,11 @@ const corporateLinks = [
 ]
 
 const categoryLinks = [
-  { name: "Banyo", href: "/kategori/banyo" },
-  { name: "Mutfak", href: "/kategori/mutfak" },
-  { name: "Düzenleyiciler", href: "/kategori/duzenleyiciler" },
-  { name: "Ev & Yaşam", href: "/kategori/ev-yasam" },
-  { name: "Kişisel Bakım", href: "/kategori/kisisel-bakim" },
+  { name: "Banyo", href: "/kategoriler/banyo" },
+  { name: "Mutfak", href: "/kategoriler/mutfak" },
+  { name: "Düzenleyiciler", href: "/kategoriler/duzenleyiciler" },
+  { name: "Ev & Yaşam", href: "/kategoriler/ev-yasam" },
+  { name: "Kişisel Bakım", href: "/kategoriler/kisisel-bakim" },
 ]
 
 const customerLinks = [

@@ -12,7 +12,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
-  LockKeyhole,
 } from "lucide-react"
 
 import { Header } from "@/components/header"
@@ -22,10 +21,10 @@ import { formatPrice } from "@/lib/products"
 
 export function CartPage() {
   const cart = useCart()
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmClear, setConfirmClear] = useState<string | null | undefined>(undefined)
 
   const hasDemo = cart.items.some((item) =>
-    item.productId.startsWith("demo-")
+    item.variantId.startsWith("demo-")
   )
 
   return (
@@ -76,7 +75,14 @@ export function CartPage() {
           </div>
         )}
 
-        {!cart.isReady ? (
+        {cart.notice && <p role="status" className="mb-4 text-sm">{cart.notice}</p>}
+        {!!cart.pending && <div className="mb-5 text-sm">
+          {cart.pending} değişiklik uygulanamadı. <button className="underline" onClick={cart.refresh}>Tekrar dene</button>
+          <button className="ml-4 underline" onClick={() => {
+            if (window.confirm("Bekleyen değişikliklerden vazgeçilsin mi?")) cart.discard()
+          }}>Bekleyenlerden vazgeç</button>
+        </div>}
+        {cart.failed ? <button className="underline" onClick={cart.refresh}>Yeniden dene</button> : !cart.isReady ? (
 
           /* LOADING STATE */
           <div
@@ -149,7 +155,7 @@ export function CartPage() {
 
                 <button
                   type="button"
-                  onClick={() => setConfirmClear(true)}
+                  onClick={() => setConfirmClear(cart.owner)}
                   className="flex items-center gap-2 text-xs text-[#77736D] transition-colors hover:text-[#957344]"
                 >
                   <Trash2 size={14} strokeWidth={1.5} />
@@ -159,7 +165,7 @@ export function CartPage() {
               </div>
 
               {/* CLEAR CONFIRMATION */}
-              {confirmClear && (
+              {confirmClear === cart.owner && (
                 <div
                   role="group"
                   aria-label="Sepeti temizleme onayı"
@@ -172,7 +178,7 @@ export function CartPage() {
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button
                       type="button"
-                      onClick={() => setConfirmClear(false)}
+                      onClick={() => setConfirmClear(undefined)}
                       className="rounded-md border border-[#E2DED7] px-4 py-2.5 text-xs text-[#51483D] hover:bg-[#EDEBE7]"
                     >
                       Vazgeç
@@ -182,7 +188,7 @@ export function CartPage() {
                       type="button"
                       onClick={() => {
                         cart.clearCart()
-                        setConfirmClear(false)
+                        setConfirmClear(undefined)
                       }}
                       className="rounded-md bg-[#242321] px-4 py-2.5 text-xs text-white hover:bg-[#987044]"
                     >
@@ -196,13 +202,13 @@ export function CartPage() {
 
                 {cart.items.map((item) => (
                   <article
-                    key={item.productId}
+                    key={item.variantId}
                     className="flex flex-wrap items-start gap-4 p-4 sm:flex-nowrap sm:items-center md:gap-6 md:p-6"
                   >
 
                     {/* PRODUCT IMAGE */}
                     <Link
-                      href={`/urun/${item.product.slug}`}
+                      href={item.product.slug ? `/urun/${item.product.slug}?sku=${encodeURIComponent(item.product.sku ?? "")}` : "/urunler"}
                       className="relative h-[90px] w-[90px] shrink-0 overflow-hidden rounded-lg border border-[#E2DED7] bg-[#EDEBE7] sm:h-[110px] sm:w-[110px] xl:h-[130px] xl:w-[130px]"
                     >
                       <Image
@@ -223,7 +229,7 @@ export function CartPage() {
 
                       <h2 className="mt-2 text-sm font-medium leading-6 text-[#242321] md:text-base">
                         <Link
-                          href={`/urun/${item.product.slug}`}
+                          href={item.product.slug ? `/urun/${item.product.slug}?sku=${encodeURIComponent(item.product.sku ?? "")}` : "/urunler"}
                           className="hover:text-[#957344]"
                         >
                           {item.product.name}
@@ -251,7 +257,7 @@ export function CartPage() {
                           disabled={item.quantity <= 1}
                           onClick={() =>
                             cart.updateQuantity(
-                              item.productId,
+                              item.variantId,
                               item.quantity - 1
                             )
                           }
@@ -270,10 +276,10 @@ export function CartPage() {
                         <button
                           type="button"
                           aria-label={`${item.product.name} adedini artır`}
-                          disabled={!cart.canAdd(item.productId)}
+                          disabled={!cart.canAdd(item.variantId)}
                           onClick={() =>
                             cart.updateQuantity(
-                              item.productId,
+                              item.variantId,
                               item.quantity + 1
                             )
                           }
@@ -284,9 +290,9 @@ export function CartPage() {
 
                       </div>
 
-                      {item.quantity >= (item.product.stock ?? 0) && (
+                      {!item.more && (
                         <p className="mt-2 text-[11px] text-[#957344]">
-                          Stok sınırına ulaşıldı.
+                          {item.valid ? "Stok sınırına ulaşıldı." : "Satışa kapalı veya stok yetersiz."}
                         </p>
                       )}
 
@@ -296,15 +302,15 @@ export function CartPage() {
                     <div className="flex w-full items-center justify-between gap-3 border-t border-[#E2DED7] pt-3 sm:w-auto sm:shrink-0 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
 
                       <span className="text-base font-semibold text-[#242321] md:text-lg">
-                        {formatPrice(item.lineTotal)}
+                        {item.valid ? formatPrice(item.lineTotal) : "—"}
                       </span>
 
                       <button
                         type="button"
                         aria-label={`${item.product.name} sepetten kaldır`}
                         onClick={() => {
-                          cart.removeFromCart(item.productId)
-                          setConfirmClear(false)
+                          cart.removeFromCart(item.variantId)
+                          setConfirmClear(undefined)
                         }}
                         className="flex items-center gap-2 rounded-md px-2 py-2 text-xs text-[#77736D] transition-colors hover:bg-[#EDEBE7] hover:text-[#957344]"
                       >
@@ -371,34 +377,28 @@ export function CartPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-sm font-medium text-[#242321]">
-                  Ürün toplamı
+                  Genel toplam
                 </span>
 
                 <span
                   aria-live="polite"
-                  className="text-2xl font-semibold text-[#242321]"
+                  className="text-sm font-semibold text-[#242321]"
                 >
-                  {formatPrice(cart.subtotal)}
+                  Henüz kesinleşmedi
                 </span>
               </div>
 
               <p className="mt-3 text-xs leading-5 text-[#77736D]">
-                Kargo bedeli bu tutara dahil değildir.
+                Genel toplam, kargo ve diğer koşullar kesinleştiğinde gösterilecek.
               </p>
 
-              {/* CHECKOUT DISABLED */}
-              <button
-                type="button"
-                disabled
-                className="mt-7 flex min-h-[52px] w-full cursor-not-allowed items-center justify-center gap-3 rounded-md bg-[#E5E1DA] px-4 py-4 text-sm font-medium text-[#77736D]"
-              >
-                <LockKeyhole size={17} strokeWidth={1.5} />
-                Alışverişi Tamamla
-              </button>
-
-              <p className="mt-4 text-center text-xs leading-5 text-[#77736D]">
-                Satışlarımız çok yakında başlayacaktır.
-              </p>
+              {cart.eligible && !cart.pending ? (
+                <Link href={cart.owner ? "/siparis-hazirla" : "/giris-yap"}
+                  className="mt-7 flex min-h-[52px] items-center justify-center rounded-md bg-[#242321] px-4 text-sm text-white">
+                  {cart.owner ? "Siparişi Hazırla" : "Devam Etmek İçin Giriş Yap"}
+                </Link>
+              ) : null}
+              <p className="mt-4 text-center text-xs text-[#77736D]">Ödeme ve sipariş oluşturma henüz açık değil.</p>
 
               <div className="mt-7 border-t border-[#E2DED7] pt-5 text-center">
                 <p className="font-serif text-sm tracking-[0.18em] text-[#957344]">

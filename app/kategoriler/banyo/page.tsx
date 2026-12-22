@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
+import { CatalogListing } from "@/components/catalog-listing"
 
 export const metadata: Metadata = {
   title: "Banyo | ROSVENA",
@@ -10,19 +10,14 @@ export const metadata: Metadata = {
   },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function BanyoPage() {
   return (
-    <CategoryShop
+    <CatalogListing
       category="banyo"
       title="Banyo"
       description="Banyonuz için estetik ve işlevsel çözümler."
-      subcategories={[
-        "Duş Rafları",
-        "Havluluklar",
-        "Banyo Düzenleyicileri",
-        "Sabunluklar",
-        "Banyo Aksesuarları",
-      ]}
     />
   )
 }

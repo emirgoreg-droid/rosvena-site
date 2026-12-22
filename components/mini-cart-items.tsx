@@ -25,7 +25,7 @@ export function MiniCartItems({
     <div>
       {process.env.NODE_ENV === "development" &&
         cart.items.some((item) =>
-          item.productId.startsWith("demo-")
+          item.variantId.startsWith("demo-")
         ) && (
           <p className="border-b border-[#EAE2D7] px-5 py-2 text-xs text-[#98764D]">
             Temsili ürünler — Sepet testi
@@ -36,11 +36,11 @@ export function MiniCartItems({
 
         {cart.items.map((item) => (
           <article
-            key={item.productId}
+            key={item.variantId}
             className="flex items-start gap-3 py-4"
           >
             <Link
-              href={`/urun/${item.product.slug}`}
+              href={item.product.slug ? `/urun/${item.product.slug}?sku=${encodeURIComponent(item.product.sku ?? "")}` : "/urunler"}
               onClick={onClose}
               className="relative h-[76px] w-[76px] shrink-0 overflow-hidden rounded-lg border border-[#E8DDCE] bg-[#EDEBE7]"
             >
@@ -55,7 +55,7 @@ export function MiniCartItems({
 
             <div className="min-w-0 flex-1">
               <Link
-                href={`/urun/${item.product.slug}`}
+                href={item.product.slug ? `/urun/${item.product.slug}?sku=${encodeURIComponent(item.product.sku ?? "")}` : "/urunler"}
                 onClick={onClose}
                 className="line-clamp-2 text-xs font-medium leading-5 text-[#302820] hover:text-[#A98453]"
               >
@@ -75,7 +75,7 @@ export function MiniCartItems({
                   disabled={item.quantity <= 1}
                   onClick={() =>
                     cart.updateQuantity(
-                      item.productId,
+                      item.variantId,
                       item.quantity - 1
                     )
                   }
@@ -94,10 +94,10 @@ export function MiniCartItems({
                 <button
                   type="button"
                   aria-label={`${item.product.name} adedini artır`}
-                  disabled={!cart.canAdd(item.productId)}
+                  disabled={!cart.canAdd(item.variantId)}
                   onClick={() =>
                     cart.updateQuantity(
-                      item.productId,
+                      item.variantId,
                       item.quantity + 1
                     )
                   }
@@ -107,23 +107,23 @@ export function MiniCartItems({
                 </button>
               </div>
 
-              {item.quantity >= (item.product.stock ?? 0) && (
+              {!item.more && (
                 <p className="mt-1.5 text-[10px] text-[#98764D]">
-                  Stok sınırına ulaşıldı.
+                  {item.valid ? "Stok sınırına ulaşıldı." : "Satışa kapalı veya stok yetersiz."}
                 </p>
               )}
             </div>
 
             <div className="flex shrink-0 flex-col items-end gap-3">
               <span className="text-xs font-semibold text-[#302820]">
-                {formatPrice(item.lineTotal)}
+                {item.valid ? formatPrice(item.lineTotal) : "—"}
               </span>
 
               <button
                 type="button"
                 aria-label={`${item.product.name} sepetten kaldır`}
                 onClick={() =>
-                  cart.removeFromCart(item.productId)
+                  cart.removeFromCart(item.variantId)
                 }
                 className="flex h-8 w-8 items-center justify-center rounded-full text-[#887E72] transition-colors hover:bg-[#EEE6DA] hover:text-[#302820]"
               >
@@ -151,7 +151,7 @@ export function MiniCartItems({
         </div>
 
         <p className="mt-2 text-[11px] leading-5 text-[#95897B]">
-          Kargo bedeli bu tutara dahil değildir.
+          Kargo ve genel toplam henüz belirlenmedi.
         </p>
 
         <Link

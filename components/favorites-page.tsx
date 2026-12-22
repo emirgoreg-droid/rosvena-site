@@ -1,33 +1,46 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Heart, ChevronRight, Trash2, ArrowRight } from "lucide-react"
 
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { ProductCard } from "@/components/product-card"
-import { useFavorites } from "@/components/favorites-provider"
+import { resolveFavorites, useFavorites } from "@/components/favorites-provider"
 
-import { products } from "@/lib/products"
-import { demoProducts } from "@/lib/demo-products"
+import type { Product } from "@/lib/products"
 
 export function FavoritesPage() {
   const {
     favoriteIds,
     clearFavorites,
-    isReady,
+    isReady: synced,
+    error: syncError,
+    retry,
+    owner,
   } = useFavorites()
 
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmClear, setConfirmClear] = useState<string | null | undefined>(undefined)
 
-  const catalog =
-    process.env.NODE_ENV === "development"
-      ? [...products, ...demoProducts]
-      : products
+  const [results, setResults] = useState<{ ids: string[]; items: Map<string, Product> | null }>()
+  useEffect(() => {
+    if (!synced || !favoriteIds.length) return
+    let current = true
+    resolveFavorites(favoriteIds).then(items => {
+      if (current) setResults({ ids: favoriteIds, items })
+    }).catch(() => {
+      if (current) setResults({ ids: favoriteIds, items: null })
+    })
+    return () => { current = false }
+  }, [favoriteIds, synced])
 
+  const error = syncError || (results?.ids === favoriteIds && !results.items)
+  const isReady = synced && !error && (
+    results?.ids === favoriteIds || favoriteIds.every(id => results?.items?.has(id))
+  )
   const favoriteProducts = favoriteIds
-    .map((id) => catalog.find((product) => product.id === id))
+    .map(id => results?.items?.get(id))
     .filter((product) => product !== undefined)
 
   const hasDemo = favoriteProducts.some(
@@ -62,7 +75,7 @@ export function FavoritesPage() {
             </h1>
 
             <p className="mt-3 text-sm leading-6 text-[#77736D]">
-              Beğendiğiniz ürünleri bir arada keşfedin.
+              {isReady && owner === null ? "Misafir favorileriniz bu tarayıcıda saklanır. Giriş yaptığınızda hesabınıza eklenir." : "Beğendiğiniz ürünleri bir arada keşfedin."}
             </p>
           </div>
 
@@ -76,13 +89,13 @@ export function FavoritesPage() {
             <span aria-live="polite" className="text-xs text-[#77736D]">
               {isReady
                 ? `${favoriteProducts.length} favori ürün`
-                : "Favoriler yükleniyor..."}
+                : error ? "Eşitleme başarısız" : "Favoriler yükleniyor..."}
             </span>
 
             {favoriteProducts.length > 0 && (
               <button
                 type="button"
-                onClick={() => setConfirmClear(true)}
+                onClick={() => setConfirmClear(owner)}
                 className="flex items-center gap-2 text-xs text-[#77736D] transition-colors hover:text-[#957344]"
               >
                 <Trash2 size={15} strokeWidth={1.5} />
@@ -91,7 +104,7 @@ export function FavoritesPage() {
             )}
           </div>
 
-          {confirmClear && favoriteProducts.length > 0 && (
+          {confirmClear === owner && favoriteProducts.length > 0 && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#E2DED7] bg-[#FCFBF9] p-5">
               <p className="text-sm">
                 Tüm favorilerinizi kaldırmak istediğinizden emin misiniz?
@@ -100,7 +113,7 @@ export function FavoritesPage() {
               <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setConfirmClear(false)}
+                  onClick={() => setConfirmClear(undefined)}
                   className="rounded-md border border-[#E2DED7] px-4 py-2.5 text-xs"
                 >
                   Vazgeç
@@ -110,7 +123,7 @@ export function FavoritesPage() {
                   type="button"
                   onClick={() => {
                     clearFavorites()
-                    setConfirmClear(false)
+                    setConfirmClear(undefined)
                   }}
                   className="rounded-md bg-[#242321] px-4 py-2.5 text-xs text-white hover:bg-[#957344]"
                 >
@@ -122,7 +135,12 @@ export function FavoritesPage() {
 
           <section className="min-h-[420px] py-10 md:py-14">
 
-            {!isReady ? (
+            {error ? (
+              <div role="alert" className="py-12 text-center text-[#51483D]">
+                <p>Favorileriniz eşitlenemedi. Bağlantınızı kontrol edip tekrar deneyin.</p>
+                <button onClick={retry} className="mt-4 rounded-lg bg-[#242321] px-5 py-3 text-white">Yeniden Dene</button>
+              </div>
+            ) : !isReady ? (
               <div className="flex min-h-[320px] items-center justify-center text-sm text-[#77736D]">
                 Favorileriniz yükleniyor...
               </div>

@@ -2,36 +2,13 @@
 import Image from "next/image"
 import Link from "next/link"
 
-const categories = [
-  {
-    name: "Banyo",
-    image: "/images/category-banyo.png",
-    href: "/kategoriler/banyo",
-    featured: true,
-  },
-  {
-    name: "Mutfak",
-    image: "/images/category-mutfak.png",
-    href: "/kategoriler/mutfak",
-  },
-  {
-    name: "Düzenleyiciler",
-    image: "/images/category-duzenleyiciler.png",
-    href: "/kategoriler/duzenleyiciler",
-  },
-  {
-    name: "Ev & Yaşam",
-    image: "/images/category-ev-yasam.png",
-    href: "/kategoriler/ev-yasam",
-  },
-  {
-    name: "Kişisel Bakım",
-    image: "/images/category-kisisel-bakim.png",
-    href: "/kategoriler/kisisel-bakim",
-  },
-]
+import { directory } from "@/lib/catalog-server"
+import { CatalogError } from "@/components/catalog-state"
 
-export function Categories() {
+export async function Categories() {
+  const categories = await directory()
+  if (!categories) return <CatalogError />
+  if (!categories.length) return null
   return (
     <section className="mx-auto max-w-[1500px] px-5 py-14 md:px-7 md:py-16">
       <div className="mb-8 flex items-center justify-between md:mb-10">

@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
+import { CatalogListing } from "@/components/catalog-listing"
 
 export const metadata: Metadata = {
   title: "Ev & Yaşam | ROSVENA",
@@ -9,13 +9,14 @@ export const metadata: Metadata = {
   },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function EvYasamPage() {
   return (
-    <CategoryShop
+    <CatalogListing
       category="ev-yasam"
       title="Ev & Yaşam"
       description="Evinizin her köşesi için sade, zarif ve kullanışlı detaylar."
-      subcategories={["Ev Aksesuarları", "Dekoratif Ürünler", "Ev Düzenleyicileri", "Yaşam Alanı Aksesuarları"]}
     />
   )
 }

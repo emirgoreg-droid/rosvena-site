@@ -1,6 +1,6 @@
 import type { Product } from "@/lib/products"
 
-export const demoProducts: Product[] = [
+export const demoProducts: Product[] = process.env.NODE_ENV !== "development" ? [] : [
   {
     id: "demo-1",
     slug: "demo-banyo-rafi",
@@ -9,8 +9,8 @@ export const demoProducts: Product[] = [
     subcategory: "Duş Rafları",
     image: "/images/product-1.jpg",
     description: "Tasarım testi için temsili ürün.",
-    price: 499.90,
-    originalPrice: 599.90,
+    price: 49990,
+    originalPrice: 59990,
     stock: 10,
     color: "Mat Siyah",
     isNew: true,
@@ -23,7 +23,7 @@ export const demoProducts: Product[] = [
     subcategory: "Banyo Düzenleyicileri",
     image: "/images/product-3.jpg",
     description: "Tasarım testi için temsili ürün.",
-    price: 349.90,
+    price: 34990,
     stock: 10,
     color: "Krem",
     isNew: false,
@@ -36,7 +36,7 @@ export const demoProducts: Product[] = [
     subcategory: "Sabunluklar",
     image: "/images/product-4.jpg",
     description: "Tasarım testi için temsili ürün.",
-    price: 299.90,
+    price: 29990,
     stock: 10,
     color: "Doğal Bambu",
     isNew: true,
@@ -49,7 +49,7 @@ export const demoProducts: Product[] = [
     subcategory: "Banyo Aksesuarları",
     image: "/images/product-5.jpg",
     description: "Tasarım testi için temsili ürün.",
-    price: 649.90,
+    price: 64990,
     stock: 10,
     color: "Beyaz",
     isNew: false,

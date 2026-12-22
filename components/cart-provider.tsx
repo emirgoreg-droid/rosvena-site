@@ -1,350 +1,155 @@
 "use client"
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react"
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { usePathname } from "next/navigation"
+import { favoriteOwner } from "@/app/favoriler/actions"
+import { readCart, writeCart } from "@/app/sepet/actions"
+import { applyDelta, claimGuest, decodeCart, summarize, type Command } from "@/lib/cart"
 
-import {
-  products,
-  SALES_ENABLED,
-  type Product,
-} from "@/lib/products"
-
-import { demoProducts } from "@/lib/demo-products"
-
-interface CartEntry {
-  productId: string
-  quantity: number
+const key = process.env.NODE_ENV === "development" ? "rosvena-cart-dev-v1" : "rosvena-cart-v1"
+const signal = key + ":refresh"
+const empty = summarize([],[])
+type State = typeof empty & { owner?: string | null; isReady:boolean; notice?:string; failed?:boolean; pending?:number }
+type Context = State & {
+  getQuantity(id:string):number
+  canAdd(id:string,n?:number):boolean
+  addToCart(id:string,n?:number):void
+  updateQuantity(id:string,n:number):void
+  removeFromCart(id:string):void
+  clearCart():void
+  refresh():void
+  discard():void
 }
+const CartContext = createContext<Context | null>(null)
+const initial:State = {...empty,isReady:false}
+const unavailable = "Ürün satışa kapalı veya stok yetersiz. Sepetinizi kontrol edin."
 
-interface CartItem extends CartEntry {
-  product: Product
-  lineTotal: number
-}
-
-interface CartContextType {
-  items: CartItem[]
-  cartCount: number
-  subtotal: number
-  isReady: boolean
-  canAdd: (id: string, quantity?: number) => boolean
-  getQuantity: (id: string) => number
-  addToCart: (id: string, quantity?: number) => void
-  updateQuantity: (id: string, quantity: number) => void
-  removeFromCart: (id: string) => void
-  clearCart: () => void
-}
-
-const CartContext =
-  createContext<CartContextType | null>(null)
-
-const IS_DEVELOPMENT =
-  process.env.NODE_ENV === "development"
-
-const STORAGE_KEY = IS_DEVELOPMENT
-  ? "rosvena-cart-dev-v1"
-  : "rosvena-cart-v1"
-
-const catalog = new Map(
-  (IS_DEVELOPMENT
-    ? [...products, ...demoProducts]
-    : products
-  ).map((product) => [product.id, product])
-)
-
-const demoIds = new Set(
-  demoProducts.map((product) => product.id)
-)
-
-function getStockLimit(id: string): number {
-  const product = catalog.get(id)
-
-  if (!product) return 0
-
-  const demoAllowed =
-    IS_DEVELOPMENT && demoIds.has(id)
-
-  if (!SALES_ENABLED && !demoAllowed) return 0
-
-  if (
-    product.price === null ||
-    !Number.isFinite(product.price) ||
-    product.price < 0 ||
-    product.stock === null ||
-    !Number.isSafeInteger(product.stock) ||
-    product.stock <= 0
-  ) {
-    return 0
-  }
-
-  return product.stock
-}
-
-function normalizeEntries(value: unknown): CartEntry[] {
-  if (!Array.isArray(value)) return []
-
-  const result = new Map<string, number>()
-
-  for (const entry of value) {
-    if (
-      !entry ||
-      typeof entry.productId !== "string" ||
-      !Number.isSafeInteger(entry.quantity) ||
-      entry.quantity <= 0
-    ) {
-      continue
-    }
-
-    const limit = getStockLimit(entry.productId)
-
-    if (limit <= 0) continue
-
-    const previous = result.get(entry.productId) ?? 0
-
-    result.set(
-      entry.productId,
-      Math.min(limit, previous + entry.quantity)
-    )
-  }
-
-  return Array.from(
-    result,
-    ([productId, quantity]) => ({
-      productId,
-      quantity,
-    })
-  )
-}
-
-function parseCart(value: string | null): CartEntry[] {
-  try {
-    return normalizeEntries(
-      JSON.parse(value ?? "[]")
-    )
-  } catch {
-    return []
-  }
-}
-
-export function CartProvider({
-  children,
-}: {
-  children: ReactNode
-}) {
-  const [entries, setEntries] =
-    useState<CartEntry[]>([])
-
-  const [isReady, setIsReady] =
-    useState(false)
-
-  useEffect(() => {
-    try {
-      setEntries(
-        parseCart(localStorage.getItem(STORAGE_KEY))
-      )
-    } catch {
-      setEntries([])
-    }
-
-    setIsReady(true)
-
-    function handleStorage(event: StorageEvent) {
-      if (
-        event.key === STORAGE_KEY ||
-        event.key === null
-      ) {
-        setEntries(parseCart(event.newValue))
+export function CartProvider({children}:{children:ReactNode}) {
+  const path = usePathname()
+  const [state,set] = useState(initial)
+  const generation = useRef(0)
+  const queue = useRef(Promise.resolve())
+  const execute = useCallback((owner?:string|null, op?:Command|"discard") => {
+    const version = ++generation.current
+    const current = () => generation.current === version
+    if (!op) set(initial)
+    async function work() {
+      if (!current() && !op) return
+      const account = await favoriteOwner()
+      if (account === false || (op && owner !== account)) throw new Error()
+      const data = decodeCart(localStorage.getItem(key))
+      const save = () => localStorage.setItem(key,JSON.stringify(data))
+      let notice: string | undefined
+      let notify = !!op
+      if (account) {
+        notify ||= data.guest.length > 0
+        claimGuest(data,account,()=>crypto.randomUUID())
+        const pending = data.pending[account]
+        if (op === "discard" || (op && op.action === "clear")) pending.length = 0
+        if (op && op !== "discard") {
+          if (op.variantId?.startsWith("demo-") || op.action === "clear") {
+            data.demos[account] = applyDelta(data.demos[account] ?? [], op)
+          }
+          if (op.action === "remove") {
+            data.pending[account] = pending.filter(entry=>entry.variantId!==op.variantId)
+          }
+          if (!op.variantId?.startsWith("demo-")) data.pending[account].push(op)
+        }
+        save()
+        const batch = data.pending[account]
+        for (const entry of [...batch]) {
+          const success = await writeCart(account,entry)
+          if (success === null) throw new Error()
+          if (!success) {
+            notice = unavailable
+            continue
+          }
+          batch.splice(batch.indexOf(entry),1)
+          save()
+          notify = true
+        }
+      } else if (op && op !== "discard") {
+        const updated = applyDelta(data.guest,op)
+        if (op.delta > 0) {
+          const check = await readCart(null,updated)
+          if (!check) throw new Error()
+          if (!check.items.find(i => i.variantId === op.variantId)?.valid) notice = unavailable
+        }
+        if (!notice) {
+          data.guest = updated
+          save()
+        }
       }
+      const lines = account ? data.demos[account] ?? [] : data.guest
+      const cart = await readCart(account,lines)
+      if (!cart) throw new Error()
+      for (const row of lines) {
+        const item = cart.items.find(i=>i.variantId === row.variantId)
+        if (item?.product.price) row.seen = item.product.price
+      }
+      if (lines.length) save()
+      if (notify) localStorage.setItem(signal,crypto.randomUUID())
+      if (!current()) return
+      if (cart.items.some(i=>i.changed)) notice = "Ürün fiyatı değişti. Güncel tutarları kontrol edin."
+      if (cart.items.some(i=>!i.valid)) notice = "Satış veya stok durumu değişti. Uygun olmayan ürünler toplama dahil edilmedi."
+      set({...cart,isReady:true,owner:account,notice,pending:account ? data.pending[account].length : 0})
     }
+    queue.current = queue.current.then(() =>
+      navigator.locks ? navigator.locks.request(key,work) : work()
+    ).catch(() => {
+      if (current()) set({...initial,failed:true,notice:"Sepet eşitlenemedi. Bağlantınızı ve işlem miktarını kontrol edin."})
+    })
+  },[])
 
-    window.addEventListener(
-      "storage",
-      handleStorage
-    )
-
+  useLayoutEffect(()=>{
+    const refresh = () => execute()
+    const hide = () => { generation.current++; set(initial) }
+    const storage = (e:StorageEvent) => { if (!e.key || e.key === signal) refresh() }
+    const show = (e:PageTransitionEvent) => { if (e.persisted) refresh() }
+    if (path === "/hesabim" || path === "/giris-yap") {
+      try { localStorage.setItem(signal,crypto.randomUUID()) } catch { /* Okuma hatası aşağıda gösterilir. */ }
+    }
+    refresh()
+    window.addEventListener("focus",refresh)
+    window.addEventListener("storage",storage)
+    window.addEventListener("pagehide",hide)
+    window.addEventListener("pageshow",show)
     return () => {
-      window.removeEventListener(
-        "storage",
-        handleStorage
-      )
+      generation.current++
+      window.removeEventListener("focus",refresh)
+      window.removeEventListener("storage",storage)
+      window.removeEventListener("pagehide",hide)
+      window.removeEventListener("pageshow",show)
     }
-  }, [])
+  },[execute,path])
 
-  useEffect(() => {
-    if (!isReady) return
-
-    try {
-      const value = JSON.stringify(entries)
-
-      if (localStorage.getItem(STORAGE_KEY) !== value) {
-        localStorage.setItem(STORAGE_KEY, value)
-      }
-    } catch {
-      // Sepet mevcut oturumda çalışmaya devam eder.
-    }
-  }, [entries, isReady])
-
-  const items: CartItem[] = entries.flatMap((entry) => {
-    const product = catalog.get(entry.productId)
-
-    if (!product || product.price === null) {
-      return []
-    }
-
-    const lineTotal =
-      Math.round(product.price * 100) *
-      entry.quantity / 100
-
-    return [{
-      ...entry,
-      product,
-      lineTotal,
-    }]
-  })
-
-  const cartCount = items.reduce(
-    (total, item) => total + item.quantity,
-    0
-  )
-
-  const subtotal = items.reduce(
-    (total, item) =>
-      total + Math.round(item.lineTotal * 100),
-    0
-  ) / 100
-
-  function getQuantity(id: string) {
-    return entries.find(
-      (entry) => entry.productId === id
-    )?.quantity ?? 0
+  const getQuantity = (id:string) => state.items.find(i=>i.variantId===id)?.quantity ?? 0
+  function send(action:Command["action"],variantId:string|null,delta=0) {
+    if (state.isReady) execute(state.owner,{action,variantId,delta,request:crypto.randomUUID()})
   }
-
-  function canAdd(id: string, quantity = 1) {
-    return (
-      isReady &&
-      Number.isSafeInteger(quantity) &&
-      quantity > 0 &&
-      getQuantity(id) + quantity <= getStockLimit(id)
-    )
-  }
-
-  function addToCart(id: string, quantity = 1) {
-    if (
-      !isReady ||
-      !Number.isSafeInteger(quantity) ||
-      quantity <= 0
-    ) return
-
-    const limit = getStockLimit(id)
-
-    if (limit <= 0) return
-
-    setEntries((previous) => {
-      const existing = previous.find(
-        (entry) => entry.productId === id
-      )
-
-      const current = existing?.quantity ?? 0
-
-      if (current + quantity > limit) {
-        return previous
-      }
-
-      if (existing) {
-        return previous.map((entry) =>
-          entry.productId === id
-            ? {
-                ...entry,
-                quantity: current + quantity,
-              }
-            : entry
-        )
-      }
-
-      return [
-        ...previous,
-        { productId: id, quantity },
-      ]
-    })
-  }
-
-  function updateQuantity(id: string, quantity: number) {
-    if (
-      !isReady ||
-      !Number.isSafeInteger(quantity) ||
-      quantity < 0
-    ) return
-
-    if (quantity === 0) {
-      removeFromCart(id)
-      return
-    }
-
-    const limit = getStockLimit(id)
-
-    if (limit <= 0) {
-      removeFromCart(id)
-      return
-    }
-
-    setEntries((previous) =>
-      previous.map((entry) =>
-        entry.productId === id
-          ? {
-              ...entry,
-              quantity: Math.min(quantity, limit),
-            }
-          : entry
-      )
-    )
-  }
-
-  function removeFromCart(id: string) {
-    if (!isReady) return
-
-    setEntries((previous) =>
-      previous.filter(
-        (entry) => entry.productId !== id
-      )
-    )
-  }
-
-  function clearCart() {
-    if (isReady) setEntries([])
-  }
-
   return (
-    <CartContext.Provider
-      value={{
-        items,
-        cartCount,
-        subtotal,
-        isReady,
-        canAdd,
-        getQuantity,
-        addToCart,
-        updateQuantity,
-        removeFromCart,
-        clearCart,
-      }}
-    >
+    <CartContext.Provider value={{
+      ...state, getQuantity, refresh:()=>execute(),discard:()=>execute(state.owner,"discard"),
+      canAdd:(id,n=1)=>state.isReady && n>0 && n+getQuantity(id)<=999 &&
+        !state.items.some(i=>i.variantId===id && !i.more),
+      addToCart:(id,n=1)=>send("delta",id,n),
+      updateQuantity:(id,n)=>send("delta",id,n-getQuantity(id)),
+      removeFromCart:id=>send("remove",id),clearCart:()=>send("clear",null),
+    }}>
       {children}
+      {state.notice && path !== "/sepet" && (
+        <div role="status" className="fixed bottom-20 left-4 z-50 max-w-sm rounded-lg border border-[#E2DED7] bg-[#FCFBF9] p-4 text-sm">
+          {state.notice} <button className="underline" onClick={()=>state.failed ? execute() : set({...state,notice:undefined})}>
+            {state.failed ? "Yeniden dene" : "Kapat"}
+          </button>
+        </div>
+      )}
     </CartContext.Provider>
   )
 }
 
 export function useCart() {
-  const context = useContext(CartContext)
-
-  if (!context) {
-    throw new Error(
-      "useCart must be used within CartProvider"
-    )
-  }
-
-  return context
+  const value = useContext(CartContext)
+  if (!value) throw new Error("Sepet sağlayıcısı bulunamadı.")
+  return value
 }

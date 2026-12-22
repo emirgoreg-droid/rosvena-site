@@ -5,45 +5,14 @@ import { ArrowUpRight } from "lucide-react"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 
-const categories = [
-  {
-    number: "01",
-    name: "Banyo",
-    description: "Banyonuzda düzeni ve şıklığı bir araya getiren pratik çözümler.",
-    image: "/images/category-banyo.png",
-    href: "/kategoriler/banyo",
-  },
-  {
-    number: "02",
-    name: "Mutfak",
-    description: "Mutfağınıza işlevsellik ve estetik kazandıran detaylar.",
-    image: "/images/category-mutfak.png",
-    href: "/kategoriler/mutfak",
-  },
-  {
-    number: "03",
-    name: "Düzenleyiciler",
-    description: "Her eşya için daha düzenli ve ferah yaşam alanları.",
-    image: "/images/category-duzenleyiciler.png",
-    href: "/kategoriler/duzenleyiciler",
-  },
-  {
-    number: "04",
-    name: "Ev & Yaşam",
-    description: "Yaşam alanlarınıza sıcaklık ve sadelik katan dokunuşlar.",
-    image: "/images/category-ev-yasam.png",
-    href: "/kategoriler/ev-yasam",
-  },
-  {
-    number: "05",
-    name: "Kişisel Bakım",
-    description: "Günlük bakım rutininizi güzelleştiren düzenli çözümler.",
-    image: "/images/category-kisisel-bakim.png",
-    href: "/kategoriler/kisisel-bakim",
-  },
-]
+import { directory } from "@/lib/catalog-server"
+import { CatalogUnavailable } from "@/components/catalog-state"
 
-export default function CategoriesPage() {
+export const dynamic = "force-dynamic"
+
+export default async function CategoriesPage() {
+  const categories = await directory()
+  if (!categories) return <CatalogUnavailable />
   return (
     <main className="min-h-screen bg-[#F7F4EE]">
       <Header />
@@ -72,6 +41,7 @@ export default function CategoriesPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6 md:gap-7">
+          {!categories.length && <p>Henüz aktif kategori yok.</p>}
           {categories.map((category, index) => (
             <Link
               key={category.number}

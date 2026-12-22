@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { useFavorites } from "@/components/favorites-provider"
 import { useCart } from "@/components/cart-provider"
-import { SALES_ENABLED } from "@/lib/products"
+import { available } from "@/lib/products"
 import {
   ChevronRight,
   Heart,
@@ -36,22 +36,26 @@ interface ProductDetailProps {
 type DetailTab = "description" | "specifications" | "delivery"
 
 export function ProductDetail({
-  product,
+  product: base,
   relatedProducts,
   isDemo = false,
 }: ProductDetailProps) {
+  const [selected, setSelected] = useState(() => Math.max(0, base.variants?.findIndex(v => v.sku === base.sku) ?? 0))
+  const product = { ...base, ...base.variants?.[selected] }
+  const inStock = available(product)
   const favorites = useFavorites()
   const cart = useCart()
 
+  const variantId = product.variantId ?? product.id
   const purchaseEnabled =
-    SALES_ENABLED ||
+    (product.saleEnabled && inStock) ||
     (process.env.NODE_ENV === "development" && isDemo)
 
-  const cartQuantity = cart.getQuantity(product.id)
+  const cartQuantity = cart.getQuantity(variantId)
 
   const remainingStock = Math.max(
     0,
-    (product.stock ?? 0) - cartQuantity
+    (product.stock ?? 999) - cartQuantity
   )
   const isFavorite = favorites.isFavorite(product.id)
 
@@ -65,7 +69,7 @@ export function ProductDetail({
   const [activeTab, setActiveTab] =
     useState<DetailTab>("description")
 
-  const maxQuantity = Math.max(1, product.stock ?? 1)
+  const maxQuantity = Math.max(1, product.stock ?? 999)
 
   const hasDiscount =
     product.price !== null &&
@@ -83,7 +87,8 @@ export function ProductDetail({
 
   const specifications = [
     ["Ürün kodu", product.sku],
-    ["Kategori", categoryNames[product.category]],
+    ["Marka", product.brand],
+    ["Kategori", product.categoryName ?? categoryNames[product.category]],
     ["Alt kategori", product.subcategory],
     ["Renk", product.color],
     ["Malzeme", product.material],
@@ -120,7 +125,7 @@ export function ProductDetail({
               href={`/kategoriler/${product.category}`}
               className="hover:text-[#A17C4D]"
             >
-              {categoryNames[product.category]}
+              {product.categoryName ?? categoryNames[product.category]}
             </Link>
 
             <ChevronRight size={12} />
@@ -144,7 +149,7 @@ export function ProductDetail({
               <div className="group relative aspect-square overflow-hidden rounded-xl border border-[#E2DED7] bg-[#EDEBE7]">
                 <Image
                   src={images[activeImage]}
-                  alt={product.name}
+                  alt={product.imageAlts?.[activeImage] ?? product.name}
                   fill
                   priority
                   sizes="(max-width: 1024px) 100vw, 50vw"
@@ -192,7 +197,7 @@ export function ProductDetail({
                     >
                       <Image
                         src={image}
-                        alt={`${product.name} - ${index + 1}`}
+                        alt={product.imageAlts?.[index] ?? `${product.name} - ${index + 1}`}
                         fill
                         sizes="96px"
                         className="object-contain"
@@ -244,7 +249,21 @@ export function ProductDetail({
                 </p>
               </div>
 
-              {product.color && (
+              {base.variants && base.variants.length > 1 ? (
+                <fieldset className="mt-6">
+                  <legend className="text-xs font-semibold">Renk ve Ölçü</legend>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {base.variants.map((variant, index) => (
+                      <button key={variant.sku} type="button" aria-pressed={selected === index}
+                        className="min-h-11 rounded-md border border-[#E2DED7] px-4 py-2 text-xs aria-pressed:border-[#B58B55] aria-pressed:bg-[#FCFBF9]"
+                        onClick={() => { setSelected(index); setQuantity(1) }}>
+                        {[variant.color, variant.dimensions].filter(Boolean).join(" / ") || variant.sku}
+                        {!variant.inStock && " (Stokta yok)"}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : product.color && (
                 <div className="mt-6">
                   <h2 className="text-xs font-semibold">
                     Renk
@@ -261,7 +280,7 @@ export function ProductDetail({
 
                 {isDemo
                   ? "Temsili stok bilgisi"
-                  : "Satışa hazırlanıyor"}
+                  : inStock ? "Stokta" : "Stokta yok"}
               </div>
 
               {/* QUANTITY */}
@@ -309,27 +328,27 @@ export function ProductDetail({
                   type="button"
                   disabled={
                     !purchaseEnabled ||
-                    !cart.canAdd(product.id, quantity)
+                    !cart.canAdd(variantId, quantity)
                   }
                   onClick={() => {
                     if (
                       purchaseEnabled &&
-                      cart.canAdd(product.id, quantity)
+                      cart.canAdd(variantId, quantity)
                     ) {
-                      cart.addToCart(product.id, quantity)
+                      cart.addToCart(variantId, quantity)
                       setQuantity(1)
                     }
                   }}
                   className="flex min-h-[54px] flex-1 items-center justify-center gap-3 rounded-md bg-[#242321] px-5 text-sm font-medium text-white transition-colors hover:bg-[#987044] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D]"
                 >
                   <ShoppingBag size={19} strokeWidth={1.5} />
-                  {!purchaseEnabled
-                    ? "Çok Yakında"
+                  {!inStock ? "Stokta Yok" : !purchaseEnabled
+                    ? product.saleEnabled === false ? "Satışa Kapalı" : "Çok Yakında"
                     : !cart.isReady
                       ? "Yükleniyor..."
                       : remainingStock === 0
                         ? "Stok Sınırına Ulaşıldı"
-                        : cart.canAdd(product.id, quantity)
+                        : cart.canAdd(variantId, quantity)
                           ? "Sepete Ekle"
                           : "Adedi Kontrol Edin"}
                 </button>
@@ -362,8 +381,8 @@ export function ProductDetail({
                 aria-live="polite"
                 className="mt-4 text-xs leading-5 text-[#77736D]"
               >
-                {!purchaseEnabled
-                  ? "Ürünlerimiz satışa hazırlanıyor."
+                {!inStock ? "Bu seçenek şu anda stokta yok." : !purchaseEnabled
+                  ? "Bu ürün şu anda satışa açık değil."
                   : cartQuantity > 0
                     ? `Sepetinizde ${cartQuantity} adet bulunuyor.`
                     : isDemo
@@ -410,7 +429,7 @@ export function ProductDetail({
             <div className="min-h-[180px] border-t border-[#E2DED7] py-8">
               {activeTab === "description" && (
                 <div className="max-w-3xl text-sm leading-7 text-[#77736D]">
-                  <p>{product.description}</p>
+                  <p className="whitespace-pre-line">{product.details || product.description}</p>
 
                   {product.features &&
                     product.features.length > 0 && (
@@ -502,7 +521,7 @@ export function ProductDetail({
           <div className="relative h-[80vh] w-full max-w-5xl">
             <Image
               src={images[activeImage]}
-              alt={product.name}
+              alt={product.imageAlts?.[activeImage] ?? product.name}
               fill
               sizes="100vw"
               className="object-contain"

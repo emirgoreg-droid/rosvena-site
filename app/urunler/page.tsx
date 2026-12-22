@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
-import { categoryNames } from "@/lib/products"
+import { CatalogListing } from "@/components/catalog-listing"
 
 interface ProductsPageProps {
   searchParams: Promise<{
@@ -39,6 +38,8 @@ export async function generateMetadata({
   }
 }
 
+export const dynamic = "force-dynamic"
+
 export default async function ProductsPage({
   searchParams,
 }: ProductsPageProps) {
@@ -46,7 +47,7 @@ export default async function ProductsPage({
   const query = getQuery(params.ara)
 
   return (
-    <CategoryShop
+    <CatalogListing
       key={query}
       allProducts
       searchQuery={query}
@@ -56,7 +57,6 @@ export default async function ProductsPage({
           ? `"${query}" için arama sonuçları.`
           : "Yaşam alanınız için tüm ROSVENA ürünlerini keşfedin."
       }
-      subcategories={Object.values(categoryNames)}
     />
   )
 }

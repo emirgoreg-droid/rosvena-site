@@ -1,11 +1,17 @@
-export type ProductCategory =
-  | "banyo"
-  | "mutfak"
-  | "duzenleyiciler"
-  | "ev-yasam"
-  | "kisisel-bakim"
+export type ProductCategory = string
+
+export interface Variant {
+  variantId: string
+  sku: string
+  color?: string
+  dimensions?: string
+  price: number
+  originalPrice?: number
+  inStock: boolean
+}
 
 export interface Product {
+  variantId?: string
   id: string
   slug: string
   name: string
@@ -13,7 +19,16 @@ export interface Product {
   subcategory: string
   image: string
   description: string
+  // Fiyatlar ve hesaplanan tutarlar tam sayı TRY kuruşudur.
   price: number | null
+  categoryName?: string
+  brand?: string
+  details?: string
+  createdAt?: string
+  saleEnabled?: boolean
+  inStock?: boolean
+  variants?: Variant[]
+  imageAlts?: string[]
   originalPrice?: number
   stock: number | null
   color?: string
@@ -29,21 +44,22 @@ export interface Product {
 
 export const SALES_ENABLED = false
 
-export const products: Product[] = []
-
-export function getProductsByCategory(category: ProductCategory) {
-  return products.filter((product) => product.category === category)
+export function parsePrice(value: string) {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
+  if (!match) return NaN
+  const cents = Number(match[1] + (match[2] ?? "").padEnd(2, "0"))
+  return Number.isSafeInteger(cents) ? cents : NaN
 }
 
-export function getProductBySlug(slug: string) {
-  return products.find((product) => product.slug === slug)
+export function available(product: Product) {
+  return product.inStock ?? (product.stock ?? 0) > 0
 }
 
 export function formatPrice(price: number) {
   return new Intl.NumberFormat("tr-TR", {
     style: "currency",
     currency: "TRY",
-  }).format(price)
+  }).format(price / 100)
 }
 
 
@@ -88,59 +104,28 @@ export function filterProducts(
 ): Product[] {
   const query = normalizeSearch(filters.search ?? "")
 
-  const result = items.filter((product) => {
-    if (
-      filters.categories?.length &&
-      !filters.categories.includes(categoryNames[product.category])
-    ) {
-      return false
-    }
+  const words = query ? query.split(/\s+/) : []
+  const result = items.flatMap((product): Product[] => {
+    const category = product.categoryName ?? categoryNames[product.category]
+    if (filters.categories?.length && !filters.categories.includes(category)) return []
+    if (filters.subcategories?.length && !filters.subcategories.includes(product.subcategory)) return []
 
-    if (
-      filters.subcategories?.length &&
-      !filters.subcategories.includes(product.subcategory)
-    ) {
-      return false
-    }
-
-    if (
-      filters.minPrice !== undefined &&
-      (product.price === null || product.price < filters.minPrice)
-    ) {
-      return false
-    }
-
-    if (
-      filters.maxPrice !== undefined &&
-      (product.price === null || product.price > filters.maxPrice)
-    ) {
-      return false
-    }
-
-    if (
-      filters.inStock &&
-      (product.stock === null || product.stock <= 0)
-    ) {
-      return false
-    }
-
-    if (query) {
-      const searchable = normalizeSearch(
-        [
-          product.name,
-          product.description,
-          product.subcategory,
-          categoryNames[product.category],
-          product.color ?? "",
-        ].join(" ")
-      )
-
-      if (!query.split(/\s+/).every((word) => searchable.includes(word))) {
-        return false
+    // Fiyat, stok ve arama sözcükleri aynı seçenekte karşılanmalıdır.
+    for (const variant of product.variants ?? [null]) {
+      const item = variant ? { ...product, ...variant } : product
+      if (filters.minPrice !== undefined && (item.price === null || item.price < filters.minPrice)) continue
+      if (filters.maxPrice !== undefined && (item.price === null || item.price > filters.maxPrice)) continue
+      if (filters.inStock && !available(item)) continue
+      if (words.length) {
+        const searchable = normalizeSearch([
+          item.name, item.description, item.details, item.brand, item.sku, item.subcategory,
+          category, item.color, item.dimensions,
+        ].join(" "))
+        if (!words.every(word => searchable.includes(word))) continue
       }
+      return [item]
     }
-
-    return true
+    return []
   })
 
   return result.sort((a, b) => {
@@ -156,6 +141,7 @@ export function filterProducts(
           : b.price - a.price
 
       case "newest":
+        if (a.createdAt && b.createdAt) return Date.parse(b.createdAt) - Date.parse(a.createdAt)
         return Number(Boolean(b.isNew)) - Number(Boolean(a.isNew))
 
       case "name-asc":

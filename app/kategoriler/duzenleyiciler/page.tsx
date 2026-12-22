@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
+import { CatalogListing } from "@/components/catalog-listing"
 
 export const metadata: Metadata = {
   title: "Düzenleyiciler | ROSVENA",
@@ -9,13 +9,14 @@ export const metadata: Metadata = {
   },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function DuzenleyicilerPage() {
   return (
-    <CategoryShop
+    <CatalogListing
       category="duzenleyiciler"
       title="Düzenleyiciler"
       description="Yaşam alanlarınızda düzeni kolaylaştıran çözümler."
-      subcategories={["Çekmece Düzenleyicileri", "Dolap Düzenleyicileri", "Saklama Kutuları", "Çok Amaçlı Düzenleyiciler", "Askılar ve Raflar"]}
     />
   )
 }

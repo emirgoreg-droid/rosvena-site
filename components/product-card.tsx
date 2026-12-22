@@ -14,7 +14,7 @@ import {
 
 import {
   type Product,
-  SALES_ENABLED,
+  available,
   formatPrice,
 } from "@/lib/products"
 
@@ -47,31 +47,30 @@ export function ProductCard({
     process.env.NODE_ENV === "development" &&
     product.id.startsWith("demo-")
 
-  const purchaseEnabled = SALES_ENABLED || isDemo
+  const variantId = product.variantId ?? product.id
+  const purchaseEnabled = (!!product.saleEnabled && available(product)) || isDemo
 
-  const cartQuantity = cart.getQuantity(product.id)
+  const cartQuantity = cart.getQuantity(variantId)
 
   const canPurchase =
     purchaseEnabled &&
-    cart.canAdd(product.id)
+    cart.canAdd(variantId)
 
-  const stockLimitReached =
-    product.stock !== null &&
-    product.stock > 0 &&
-    cartQuantity >= product.stock
+  const stockLimitReached = !cart.canAdd(variantId)
 
   const hasDiscount =
     product.price !== null &&
     product.originalPrice !== undefined &&
     product.originalPrice > product.price
 
-  const href = `/urun/${product.slug}`
+  const selectedSku = product.variants && product.sku !== product.variants[0]?.sku ? product.sku : undefined
+  const href = `/urun/${product.slug}` + (selectedSku ? "?sku=" + encodeURIComponent(selectedSku) : "")
 
   const productImage = (
     <div className="relative aspect-square overflow-hidden bg-[#EDEBE7]">
       <Image
         src={product.image}
-        alt={product.name}
+        alt={product.imageAlts?.[0] ?? product.name}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -180,10 +179,10 @@ export function ProductCard({
                 }
                 onClick={() => {
                   if (cartQuantity === 1) {
-                    cart.removeFromCart(product.id)
+                    cart.removeFromCart(variantId)
                   } else {
                     cart.updateQuantity(
-                      product.id,
+                      variantId,
                       cartQuantity - 1
                     )
                   }
@@ -210,10 +209,10 @@ export function ProductCard({
               <button
                 type="button"
                 aria-label={`${product.name} adedini artır`}
-                disabled={!cart.canAdd(product.id)}
+                disabled={!cart.canAdd(variantId)}
                 onClick={() => {
-                  if (cart.canAdd(product.id)) {
-                    cart.addToCart(product.id)
+                  if (cart.canAdd(variantId)) {
+                    cart.addToCart(variantId)
                   }
                 }}
                 className="flex h-full w-10 shrink-0 items-center justify-center bg-[#242321] text-white transition-colors hover:bg-[#987044] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B58B55] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D] md:w-12"
@@ -230,22 +229,17 @@ export function ProductCard({
               disabled={!canPurchase}
               onClick={() => {
                 if (canPurchase) {
-                  cart.addToCart(product.id)
+                  cart.addToCart(variantId)
                 }
               }}
               className="flex h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#242321] px-2 text-xs font-medium text-white transition-colors hover:bg-[#987044] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B58B55] disabled:cursor-not-allowed disabled:bg-[#E5E1DA] disabled:text-[#77736D]"
             >
               <ShoppingBag size={15} strokeWidth={1.5} />
 
-              {!purchaseEnabled
-                ? "Çok Yakında"
-                : !cart.isReady
-                  ? "Yükleniyor..."
-                  : product.stock === 0
-                    ? "Stokta Yok"
-                    : canPurchase
-                      ? "Sepete Ekle"
-                      : "Satışa Kapalı"}
+              {!available(product) ? "Stokta Yok"
+                : !purchaseEnabled ? product.saleEnabled === false ? "Satışa Kapalı" : "Çok Yakında"
+                : !cart.isReady ? "Yükleniyor..."
+                : canPurchase ? "Sepete Ekle" : "Satışa Kapalı"}
             </button>
 
           )}

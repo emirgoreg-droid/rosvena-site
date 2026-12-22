@@ -13,17 +13,18 @@ import {
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { ProductCard } from "@/components/product-card"
-import { demoProducts } from "@/lib/demo-products"
 
 import {
-  getProductsByCategory,
+  parsePrice,
   filterProducts,
-  products as catalogProducts,
+  type Product,
   type ProductCategory,
   type ProductSort,
 } from "@/lib/products"
 
-interface CategoryShopProps {
+export interface CategoryShopProps {
+  items: Product[]
+  isDemo: boolean
   title: string
   description: string
   subcategories: string[]
@@ -37,7 +38,8 @@ export function CategoryShop({
   title,
   description,
   subcategories,
-  category,
+  items,
+  isDemo,
   newOnly = false,
   allProducts = false,
   searchQuery = "",
@@ -50,31 +52,15 @@ export function CategoryShop({
   const [inStock, setInStock] = useState(false)
   const [sort, setSort] = useState<ProductSort>("recommended")
 
-  const realProducts = newOnly
-    ? catalogProducts.filter((product) => product.isNew)
-    : allProducts
-      ? catalogProducts
-      : category
-        ? getProductsByCategory(category)
-        : []
-
-  const isDemo =
-    process.env.NODE_ENV === "development" &&
-    category === "banyo" &&
-    realProducts.length === 0
-
-  const products = filterProducts(
-    isDemo ? demoProducts : realProducts,
-    { search: searchQuery }
-  )
+  const products = filterProducts(items, { search: searchQuery })
 
   const filterByCategory = newOnly || allProducts
 
   const minimum =
-    minPrice.trim() === "" ? undefined : Number(minPrice)
+    minPrice.trim() === "" ? undefined : parsePrice(minPrice)
 
   const maximum =
-    maxPrice.trim() === "" ? undefined : Number(maxPrice)
+    maxPrice.trim() === "" ? undefined : parsePrice(maxPrice)
 
   const invalidPrice =
     (minimum !== undefined &&
@@ -85,7 +71,8 @@ export function CategoryShop({
       maximum !== undefined &&
       minimum > maximum)
 
-  const filteredProducts = filterProducts(products, {
+  const filteredProducts = filterProducts(items, {
+    search: searchQuery,
     categories: filterByCategory ? selectedCategories : [],
     subcategories: filterByCategory ? [] : selectedCategories,
     minPrice: invalidPrice ? undefined : minimum,

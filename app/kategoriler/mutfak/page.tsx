@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
+import { CatalogListing } from "@/components/catalog-listing"
 
 export const metadata: Metadata = {
   title: "Mutfak | ROSVENA",
@@ -9,13 +9,14 @@ export const metadata: Metadata = {
   },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function MutfakPage() {
   return (
-    <CategoryShop
+    <CatalogListing
       category="mutfak"
       title="Mutfak"
       description="Mutfağınız için pratik, estetik ve işlevsel çözümler."
-      subcategories={["Mutfak Rafları", "Mutfak Düzenleyicileri", "Baharatlıklar", "Yardımcı Mutfak Gereçleri", "Mutfak Aksesuarları"]}
     />
   )
 }

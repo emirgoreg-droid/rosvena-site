@@ -1,15 +1,10 @@
 "use client"
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react"
-
-import { products } from "@/lib/products"
-import { demoProducts } from "@/lib/demo-products"
+import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
+import { usePathname } from "next/navigation"
+import { favoriteItems, favoriteOwner, syncFavorites } from "@/app/favoriler/actions"
+import type { Product } from "@/lib/products"
+import { createFavoriteStore, loading, storageKey } from "@/lib/favorite-store"
 
 interface FavoritesContextType {
   favoriteIds: string[]
@@ -19,139 +14,106 @@ interface FavoritesContextType {
   removeFavorite: (id: string) => void
   clearFavorites: () => void
   isReady: boolean
+  error: boolean
+  retry: () => void
+  owner?: string | null
 }
 
-const FavoritesContext =
-  createContext<FavoritesContextType | null>(null)
+const FavoritesContext = createContext<FavoritesContextType | null>(null)
+const signal = storageKey + ":refresh"
 
-const STORAGE_KEY =
-  process.env.NODE_ENV === "development"
-    ? "rosvena-favorites-dev-v1"
-    : "rosvena-favorites-v1"
-
-const catalog =
-  process.env.NODE_ENV === "development"
-    ? [...products, ...demoProducts]
-    : products
-
-const validIds = new Set(catalog.map((product) => product.id))
-
-function parseFavorites(value: string | null): string[] {
+function notify() {
   try {
-    const parsed: unknown = JSON.parse(value ?? "[]")
-
-    if (!Array.isArray(parsed)) return []
-
-    return Array.from(
-      new Set(
-        parsed.filter(
-          (id): id is string =>
-            typeof id === "string" && validIds.has(id)
-        )
-      )
-    )
+    localStorage.setItem(signal, crypto.randomUUID())
   } catch {
-    return []
+    // Diğer sekmeler yeniden odaklandığında da oturum kontrol edilir.
   }
 }
 
-export function FavoritesProvider({
-  children,
-}: {
-  children: ReactNode
-}) {
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([])
-  const [isReady, setIsReady] = useState(false)
+export async function resolveFavorites(ids: string[]) {
+  const found = new Map<string, Product>()
+  for (let i = 0; i < ids.length; i += 40) {
+    const items = await favoriteItems(ids.slice(i, i + 40))
+    if (!items) throw new Error("Favori ürünleri yüklenemedi")
+    for (const item of items) found.set(item.id, item)
+  }
+  return found
+}
 
-  useEffect(() => {
-    try {
-      setFavoriteIds(
-        parseFavorites(localStorage.getItem(STORAGE_KEY))
-      )
-    } catch {
-      setFavoriteIds([])
+export function FavoritesProvider({ children }: { children: ReactNode }) {
+  const path = usePathname()
+  const [state, setState] = useState(loading)
+  const store = useMemo(() => createFavoriteStore({
+    owner: favoriteOwner,
+    visible: async ids => [...(await resolveFavorites(ids)).keys()],
+    sync: syncFavorites,
+    storage: () => localStorage,
+    lock: task => navigator.locks ? navigator.locks.request(storageKey, task) : task(),
+    publish: setState,
+    notify,
+  }), [])
+
+  useLayoutEffect(() => {
+    const refresh = () => { void store.load() }
+    const storage = (event: StorageEvent) => {
+      if (event.key === signal || event.key === null) refresh()
     }
-
-    setIsReady(true)
-
-    function handleStorage(event: StorageEvent) {
-      if (event.key === STORAGE_KEY || event.key === null) {
-        setFavoriteIds(parseFavorites(event.newValue))
-      }
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh()
     }
-
-    window.addEventListener("storage", handleStorage)
-
+    window.addEventListener("storage", storage)
+    window.addEventListener("focus", refresh)
+    window.addEventListener("pagehide", store.reset)
+    window.addEventListener("pageshow", show)
     return () => {
-      window.removeEventListener("storage", handleStorage)
+      window.removeEventListener("storage", storage)
+      window.removeEventListener("focus", refresh)
+      window.removeEventListener("pagehide", store.reset)
+      window.removeEventListener("pageshow", show)
+      store.reset()
     }
-  }, [])
+  }, [store])
 
-  useEffect(() => {
-    if (!isReady) return
+  useLayoutEffect(() => {
+    if (path === "/hesabim" || path === "/giris-yap") notify()
+    void store.load()
+  }, [path, store])
 
-    try {
-      const value = JSON.stringify(favoriteIds)
-
-      if (localStorage.getItem(STORAGE_KEY) !== value) {
-        localStorage.setItem(STORAGE_KEY, value)
-      }
-    } catch {
-      // Favoriler mevcut oturumda çalışmaya devam eder.
-    }
-  }, [favoriteIds, isReady])
-
-  function isFavorite(id: string) {
-    return favoriteIds.includes(id)
-  }
-
-  function toggleFavorite(id: string) {
-    if (!isReady || !validIds.has(id)) return
-
-    setFavoriteIds((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id]
-    )
-  }
-
-  function removeFavorite(id: string) {
-    if (!isReady) return
-
-    setFavoriteIds((previous) =>
-      previous.filter((item) => item !== id)
-    )
-  }
-
-  function clearFavorites() {
-    if (isReady) setFavoriteIds([])
-  }
-
+  const { ids, ready, error, owner } = state
   return (
-    <FavoritesContext.Provider
-      value={{
-        favoriteIds,
-        favoriteCount: favoriteIds.length,
-        isFavorite,
-        toggleFavorite,
-        removeFavorite,
-        clearFavorites,
-        isReady,
-      }}
-    >
+    <FavoritesContext.Provider value={{
+      favoriteIds: ids,
+      favoriteCount: ids.length,
+      isFavorite: id => ids.includes(id),
+      toggleFavorite: store.toggle,
+      removeFavorite: id => store.change({ kind: "remove", ids: [id] }),
+      clearFavorites: store.clear,
+      isReady: ready,
+      error,
+      retry: store.load,
+      owner,
+    }}>
       {children}
+      {error && path !== "/favoriler" && (
+        <div role="alert" className="fixed bottom-5 left-4 z-50 max-w-[85vw] rounded-lg border border-[#E2DED7] bg-[#FCFBF9] p-4 text-sm text-[#51483D] shadow-sm">
+          Favoriler eşitlenemedi. <button onClick={store.load} className="underline">Yeniden dene</button>
+        </div>
+      )}
     </FavoritesContext.Provider>
   )
 }
 
+export function AccountFavorites({ userId }: { userId: string }) {
+  const { favoriteCount, isReady, owner, error, retry } = useFavorites()
+  if (error || (isReady && owner !== userId)) {
+    return <button type="button" className="underline" onClick={retry}>Favoriler alınamadı. Yeniden dene</button>
+  }
+  if (!isReady) return <span role="status">Favorileriniz yükleniyor…</span>
+  return favoriteCount ? `Hesabınızda ${favoriteCount} favori ürün var.` : "Henüz favori ürününüz yok. Ürünlerdeki kalp simgesine dokunarak listenizi oluşturabilirsiniz."
+}
+
 export function useFavorites() {
   const context = useContext(FavoritesContext)
-
-  if (!context) {
-    throw new Error(
-      "useFavorites must be used within FavoritesProvider"
-    )
-  }
-
+  if (!context) throw new Error("Favori sağlayıcısı bulunamadı.")
   return context
 }

@@ -20,13 +20,16 @@ jar.set = (name, value, options) => {
 }
 let state
 const doubles = {
+  "@/components/favorites-provider": "export const AccountFavorites = () => null",
   "@/components/auth-shell": "export const AuthShell = ({children}) => children",
   "@/components/account/login-form": "export const LoginForm = () => null",
   "@supabase/ssr": "export const createServerClient = (url, key, options) => globalThis.mock.ssr(options)",
+  "next/cache": "export const revalidatePath = path => globalThis.mock.refreshed = path",
   "next/headers": "export const cookies = async () => globalThis.jar; export const headers = async () => new Headers({origin: globalThis.mock.origin})",
   "next/navigation": "export function redirect(path) { throw new Error('redirect:' + path) }",
-  "@/lib/supabase/server": "export const createClient = async () => ({ auth: globalThis.mock.browser, from: globalThis.mock.from })",
-  "next/link": "export default 'a'",
+  "@/lib/supabase/server": "export const createClient = async () => ({ auth: globalThis.mock.browser, rpc: globalThis.mock.rpc, from: globalThis.mock.from })",
+  "next/link": `import { createElement } from "${import.meta.resolve("react")}"
+    export default function Link({ prefetch, ...props }) { return createElement("a", props) }`,
   "@/components/header": "export const Header = () => null",
   "@/components/footer": "export const Footer = () => null",
 }
@@ -38,6 +41,7 @@ const hooks = registerHooks({
     if (["./turnstile-loader","./use-turnstile-form"].includes(id)) return next(id+".ts",context)
     if (id === "server-only") return next("next/dist/compiled/server-only/empty.js", context)
     if (id === "next/server") return next("next/server.js", context)
+    if (id === "@/components/account/settings") return next(new URL("../components/account/settings.tsx", import.meta.url).href, context)
     if (id.startsWith("@/")) return next(new URL("../" + id.slice(2) + ".ts", import.meta.url).href, context)
     return next(id, context)
   },
@@ -63,6 +67,9 @@ const { reserveChat } = await import("../lib/security/chat-guard.ts")
 const { createClient: serverClient } = await import("../lib/supabase/server.ts")
 const { proxy } = await import("../proxy.ts")
 const { NextRequest } = await import("next/server.js")
+const { saveAccount } = await import("../app/hesabim/actions.ts")
+const { favoriteOwner, syncFavorites } = await import("../app/favoriler/actions.ts")
+const { createFavoriteStore, storageKey } = await import("../lib/favorite-store.ts")
 hooks.deregister()
 
 function form(fields = {}) {
@@ -228,7 +235,7 @@ test("güvenilmeyen origin ve site URL biçimleri reddedilir", async () => {
 })
 
 test("yetkisiz hesap isteği profil sorgusundan önce yönlendirilir", async () => {
-  await assert.rejects(account(), /redirect:\/giris-yap/)
+  await assert.rejects(account({}), /redirect:\/giris-yap/)
 })
 
 async function request() {
@@ -428,11 +435,11 @@ test("hesap sorgusu yalnız doğrulanan kullanıcıyı ve izin verilen alanları
     }
   }
   const markup = renderToStaticMarkup(await account({searchParams:{id:"other"}}))
-  assert.deepEqual(calls,["profiles","first_name, last_name","id",user.id])
+  assert.deepEqual(calls,["profiles","first_name, last_name, phone","id",user.id])
   assert.ok(markup.includes("&lt;script&gt;"))
   // React form gönderimi için kendi betiğini ekler. Profil verisi betikleri değiştirmemeli.
   firstName = "Test"
-  const control = renderToStaticMarkup(await account())
+  const control = renderToStaticMarkup(await account({}))
   const scripts = html => html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? []
   assert.deepEqual(scripts(markup), scripts(control))
 })
@@ -525,4 +532,403 @@ test("tek başına URL parametresi giriş sayfasında başarı bildirimi göster
   assert.ok(!(await render({verification:"confirmed"})).includes('role="status"'))
   const notice = jar.get("__Host-rosvena-notice")
   assert.ok(notice.options.secure && notice.options.httpOnly && notice.options.maxAge === 60)
+})
+
+function panel(bolum, options = {}) {
+  const calls = []
+  state.browser.getUser = async () => ({ data: { user }, error: null })
+  state.from = table => ({
+    then(resolve) { resolve(options.addresses ?? { data: [] }) },
+    select(fields) { calls.push([table, fields]); return this },
+    eq(key, value) { calls.push([key, value]); return this },
+    order(key, config) { calls.push([key, config]); return this },
+    limit(count) { calls.push(count); return this },
+    async maybeSingle() {
+      if (table === "profiles") return options.profile ?? { data: { phone: "555" } }
+      return options.preferences ?? { data: { email_marketing: true, sms_marketing: false } }
+    },
+  })
+  return account({ searchParams: Promise.resolve({ bolum, id: "other" }) })
+    .then(page => ({ html: renderToStaticMarkup(page), calls }))
+}
+
+test("iletişim tercihleri yalnız oturum sahibinin en son kaydını okur", async () => {
+  const { html, calls } = await panel("iletisim")
+  assert.deepEqual(calls, [
+    ["profiles", "first_name, last_name, phone"], ["id", user.id],
+    ["customer_consents", "email_marketing, sms_marketing"], ["user_id", user.id],
+    ["created_at", { ascending: false }], 1,
+  ])
+  assert.match(html, /İzin verildi/)
+  assert.match(html, /İzin verilmedi/)
+})
+
+test("eksik ve hatalı izinler ret olarak gösterilmez", async () => {
+  for (const error of [null, { message: "private-error" }]) {
+    const { html } = await panel("iletisim", { preferences: { data: null, error } })
+    assert.match(html, error ? /alınamıyor/ : /kayıtlı bir iletişim/)
+    assert.doesNotMatch(html, /İzin verilmedi|private-error/)
+  }
+})
+
+test("profil hatasında yalnız doğrulanmış kullanıcı e-postası gösterilir", async () => {
+  const { html } = await panel("profil", { profile: { data: null, error: { message: "private-error" } } })
+  assert.ok(html.includes(user.email))
+  assert.match(html, /Profil bilgileriniz şu anda alınamıyor/)
+  assert.doesNotMatch(html, /private-error/)
+})
+
+test("geçersiz veya yinelenen bölüm profilde kalır", async () => {
+  for (const key of ["https://other.invalid", ["iletisim", "profil"]]) {
+    const { html, calls } = await panel(key)
+    assert.equal(calls.length, 2)
+    assert.match(html, /value="555"/)
+    assert.doesNotMatch(html, /other\.invalid/)
+  }
+})
+
+test("hesap menüsü boş durumları, favori listesini ve e-posta durumunu gösterir", async () => {
+  for (const [key, expected] of [
+    ["adresler", /Teslimat adreslerini/], ["siparisler", /href="\/urunler"/],
+    ["favoriler", /href="\/favoriler"/], ["guvenlik", /Doğrulandı/],
+  ]) {
+    const { html } = await panel(key)
+    assert.match(html, expected)
+    assert.match(html, /Çıkış Yap/)
+    assert.equal(html.match(/aria-current="page"/g)?.length, 1)
+  }
+})
+
+const addressId = "00000000-0000-4000-8000-000000000021"
+const delivery = {
+  title: "Test", recipient: "Test Alıcı", phone: "0555 000 00 00",
+  city: "Ankara", district: "Çankaya", neighborhood: "Örnek",
+  street: "Örnek Sokak\nNo 12", postal_code: "06500",
+}
+function accountForm(values) {
+  const request = new FormData()
+  for (const [k,v] of Object.entries({ owner: user.id, ...values })) request.set(k,v)
+  return request
+}
+function member() {
+  state.browser.getUser = async () => ({ data: { user }, error: null })
+  state.rpc = (name, args) => ({
+    retry(flag) {
+      state.calls.push([name, args, flag])
+      return { data: state.allowed, error: null }
+    },
+  })
+}
+
+test("oturumsuz, farklı oturumlu ve yabancı kaynaklı adres yazımı engellenir", async () => {
+  const input = accountForm({ action: "add", ...delivery })
+  state.rpc = () => state.calls.push("rpc")
+  assert.equal((await saveAccount(input)).ok, false)
+  assert.deepEqual(state.calls, [])
+  member()
+  input.set("owner", addressId)
+  assert.equal((await saveAccount(input)).ok, false)
+  input.set("owner", user.id)
+  state.origin = "https://other.invalid"
+  assert.equal((await saveAccount(input)).ok, false)
+  assert.deepEqual(state.calls, [])
+})
+
+test("profil güncelleme yalnız kendi kimliğine ve izinli üç alana yönelir", async () => {
+  member()
+  state.from = table => ({
+    update(data) { state.calls.push(table,data); return this },
+    eq(key,value) { state.calls.push(key,value); return this },
+    select(field) { state.calls.push(field); return this },
+    single() { return { data: { id: user.id } } },
+  })
+  const input = accountForm({ action: "profile", first_name: " Test ", last_name: "Üye",
+    phone: delivery.phone, email: "other@example.invalid", id: addressId })
+  assert.equal((await saveAccount(input)).ok,true)
+  assert.deepEqual(state.calls, ["profiles",{ first_name:"Test", last_name:"Üye", phone:"+905550000000" },"id",user.id,"id"])
+  assert.equal(state.refreshed,"/hesabim")
+})
+
+test("geçersiz profil, posta kodu, telefon, alıcı ve yinelenen alan yazılmaz", async () => {
+  member()
+  state.from = () => state.calls.push("profile")
+  for (const override of [
+    { action:"profile", first_name:"X", last_name:"Test" }, { postal_code:"34000" },
+    { city:"Bilinmeyen" }, { phone:"123" }, { recipient:"Tek" }, { street:"Kısa" },
+    { action:"delete", id:addressId }, { action:"edit", id:"invalid" },
+    { action:"preference",channel:"email",allowed:"true" },
+  ]) assert.equal((await saveAccount(accountForm({ action:"add", ...delivery, ...override }))).ok,false)
+  const repeated = accountForm({ action:"add", ...delivery })
+  repeated.append("phone",delivery.phone)
+  assert.equal((await saveAccount(repeated)).ok,false)
+  assert.deepEqual(state.calls,[])
+})
+
+test("adres ekleme, düzenleme, varsayılan seçim ve onaylı silme tek RPC kullanır", async () => {
+  member()
+  for (const action of ["add","edit","default","delete"]) {
+    const input = accountForm({ action, ...delivery, id:addressId, user_id:addressId, is_default:"true", confirm:"yes" })
+    assert.equal((await saveAccount(input)).ok,true)
+    assert.deepEqual(state.calls.shift(),["change_customer_address",{
+      p_action:action, p_id:action==="add"?null:addressId,
+      p_fields:["add","edit"].includes(action)?{...delivery,phone:"+905550000000",street:"Örnek Sokak No 12"}:{},
+    },false])
+    assert.equal(state.calls.length,0)
+  }
+})
+
+test("başka hesaba ait adres için RPC reddi başarı sayılmaz", async () => {
+  member()
+  state.allowed=false
+  for (const action of ["edit","default","delete"]) {
+    const response=await saveAccount(accountForm({ action, ...delivery, id:addressId, confirm:"yes" }))
+    assert.equal(response.ok,false)
+    assert.ok(!response.message.includes(addressId))
+  }
+  assert.equal(state.refreshed,undefined)
+})
+
+test("kampanya izni sadece seçilen kanalı taşır, sözleşme ve sahip alanlarını almaz", async () => {
+  member()
+  for (const channel of ["sms","email"]) {
+    for (const allowed of ["yes","no"]) {
+      const input=accountForm({ action:"preference", channel, allowed, terms_accepted:"false",user_id:addressId })
+      assert.equal((await saveAccount(input)).ok,true)
+      assert.deepEqual(state.calls.shift(),["record_campaign_choice",{p_channel:channel,p_allowed:allowed==="yes"},false])
+    }
+  }
+})
+
+test("adres listesi oturumla filtrelenir, bağlantı hatasında boş liste gösterilmez", async () => {
+  const { html,calls }=await panel("adresler",{addresses:{data:[{...delivery,id:addressId,is_default:true}]}})
+  assert.deepEqual(calls[3],["user_id",user.id])
+  assert.match(html,/Varsayılan/)
+  assert.match(html,/Düzenle/)
+  assert.doesNotMatch(html,/Evet, adresi sil/)
+  const failed=await panel("adresler",{addresses:{error:{message:"private-error"}}})
+  assert.match(failed.html,/alınamıyor/)
+  assert.doesNotMatch(failed.html,/Yeni Adres Ekle|private-error/)
+})
+
+function favoritesFixture(list = []) {
+  const values = new Map([[storageKey, JSON.stringify(list)]])
+  const accounts = new Map()
+  const snapshots = []
+  const fixture = { owner: null, offline: false, accounts, values, snapshots }
+  const store = createFavoriteStore({
+    owner: async () => fixture.owner,
+    sync: async (owner, change) => {
+      if (fixture.offline || owner !== fixture.owner) return null
+      const ids = accounts.get(owner) ?? new Set()
+      for (const id of change?.ids ?? []) {
+        if (change.kind === "add") ids.add(id)
+        else ids.delete(id)
+      }
+      accounts.set(owner, ids)
+      return [...ids]
+    },
+    storage: () => ({ getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }),
+    lock: task => task(),
+    notify() {},
+    publish(snapshot) { snapshots.push(snapshot) },
+  })
+  return Object.assign(fixture, { store, latest: () => snapshots.at(-1) })
+}
+
+test("misafir eski listeyi okur, geçersiz ve yinelenen kimlikleri ayıklar", async () => {
+  const f = favoritesFixture(["demo-1","demo-1","unknown"])
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, ["demo-1"])
+  await f.store.toggle("demo-2")
+  await f.store.toggle("demo-1")
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, ["demo-2"])
+  await f.store.clear()
+  assert.deepEqual(f.latest().ids, [])
+  assert.equal(f.accounts.size, 0)
+})
+
+test("misafir listesi hesapla birleşir, çıkış ve hesap değişiminde ayrılır", async () => {
+  const f = favoritesFixture(["demo-1","demo-2"])
+  f.owner = user.id
+  f.accounts.set(user.id, new Set(["demo-2","demo-3"]))
+  await f.store.load()
+  await f.store.load()
+  assert.deepEqual(f.latest().ids.sort(), ["demo-1","demo-2","demo-3"])
+  assert.ok(!f.values.get(storageKey).includes("demo-"))
+  f.owner = null
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, [])
+  f.owner = addressId
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, [])
+})
+
+test("başarısız misafir aktarımı yalnız ilk hesaba ayrılır ve tekrar denenir", async () => {
+  const f = favoritesFixture(["demo-1"])
+  f.owner = user.id
+  f.offline = true
+  await f.store.load()
+  assert.equal(f.latest().error, true)
+  assert.ok(f.values.get(storageKey).includes("demo-1"))
+  f.owner = addressId
+  f.offline = false
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, [])
+  f.owner = user.id
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, ["demo-1"])
+  assert.ok(!f.values.get(storageKey).includes("demo-1"))
+})
+
+test("hızlı ardışık kalp işlemleri sırayla uygulanır ve silme hemen görünür", async () => {
+  const f = favoritesFixture()
+  f.owner = user.id
+  await f.store.load()
+  const jobs = [f.store.toggle("demo-1"), f.store.toggle("demo-2"), f.store.toggle("demo-1")]
+  assert.deepEqual(f.latest().ids, ["demo-2"])
+  await Promise.all(jobs)
+  assert.deepEqual([...f.accounts.get(user.id)], ["demo-2"])
+  await f.store.clear()
+  assert.equal(f.accounts.get(user.id).size, 0)
+})
+
+test("eşitleme hatasında sıradaki işlemler başka kullanıcıya taşınmaz", async () => {
+  const f = favoritesFixture()
+  f.owner = user.id
+  await f.store.load()
+  f.offline = true
+  await Promise.all([f.store.toggle("demo-1"), f.store.toggle("demo-2")])
+  assert.equal(f.latest().error, true)
+  f.offline = false
+  f.owner = addressId
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, [])
+  f.owner = user.id
+  await f.store.load()
+  assert.deepEqual(f.latest().ids, ["demo-1", "demo-2"])
+})
+
+test("oturum değişiminden sonra gecikmiş eski yanıt listeyi dolduramaz", async () => {
+  let release, started
+  const gate = new Promise(resolve => { release = resolve })
+  const waiting = new Promise(resolve => { started = resolve })
+  let owner = user.id
+  const seen = []
+  const store = createFavoriteStore({
+    owner: async () => owner,
+    async sync(id) {
+      if (id === user.id) { started(); await gate; return ["demo-1"] }
+      return []
+    },
+    storage: () => ({ getItem: () => null }),
+    publish: value => seen.push(value),
+    lock: task => task(), notify() {},
+  })
+  const old = store.load()
+  await waiting
+  owner = addressId
+  const next = store.load()
+  release()
+  await Promise.all([old,next])
+  assert.ok(seen.every(snapshot => !snapshot.ids.length))
+  assert.equal(seen.at(-1).owner, addressId)
+})
+
+test("misafir, başka kullanıcı, bilinmeyen ürün ve yabancı kaynak yazamaz", async () => {
+  const op = { kind:"add", ids:["demo-1"] }
+  state.from = () => state.calls.push("db")
+  assert.equal(await favoriteOwner(), null)
+  assert.equal(await syncFavorites(user.id,op), null)
+  state.browser.getUser = async () => ({ data:{ user:null }, error:{ name:"NetworkError" } })
+  assert.equal(await favoriteOwner(), false)
+  member()
+  assert.equal(await favoriteOwner(), user.id)
+  assert.equal(await syncFavorites(addressId,op), null)
+  assert.equal(await syncFavorites(user.id,{kind:"add",ids:["other"]}), null)
+  state.origin = "https://other.invalid"
+  assert.equal(await syncFavorites(user.id,op), null)
+  assert.deepEqual(state.calls, [])
+})
+
+test("Supabase SDK favorileri mükerrer kayıtsız ekler ve yalnız hedef satırı siler", async () => {
+  member()
+  const { createClient } = await import("@supabase/supabase-js")
+  const requests = []
+  const client = createClient("https://db.invalid", "synthetic", {
+    auth:{ persistSession:false, autoRefreshToken:false, detectSessionInUrl:false },
+    global:{ fetch: async (input, init) => {
+      const url = new URL(input)
+      requests.push({url, init})
+      if (init.method === "GET") return Response.json([{product_id:"demo-1"},{product_id:"unknown"}])
+      return new Response(null,{status:204})
+    } },
+  })
+  state.from = client.from.bind(client)
+  assert.deepEqual(await syncFavorites(user.id,{ kind:"add",ids:["demo-1","demo-1"] }),["demo-1"])
+  assert.deepEqual(JSON.parse(requests[0].init.body),[{user_id:user.id,catalog:"development",product_id:"demo-1"}])
+  assert.match(new Headers(requests[0].init.headers).get("prefer"),/resolution=ignore-duplicates/)
+  await syncFavorites(user.id,{kind:"remove",ids:["demo-2"]})
+  const deletion = requests.find(r => r.init.method === "DELETE")
+  assert.equal(deletion.url.searchParams.get("product_id"),"in.(demo-2)")
+  for (const {url} of requests.slice(1)) {
+    assert.equal(url.searchParams.get("user_id"),"eq."+user.id)
+    assert.equal(url.searchParams.get("catalog"),"eq.development")
+  }
+})
+
+test("yeniden açılan sayfa başarısız ekleme ve çıkarmayı yalnız doğru hesapta tekrarlar", async () => {
+  const first = favoritesFixture()
+  first.owner = user.id
+  first.accounts.set(user.id,new Set(["demo-1"]))
+  await first.store.load()
+  first.offline = true
+  await Promise.all([first.store.toggle("demo-1"), first.store.toggle("demo-2")])
+  const next = favoritesFixture(JSON.parse(first.values.get(storageKey)))
+  next.accounts.set(user.id,new Set(["demo-1"]))
+  next.owner = addressId
+  await next.store.load()
+  assert.deepEqual(next.latest().ids, [])
+  next.owner = user.id
+  await next.store.load()
+  assert.deepEqual(next.latest().ids, ["demo-2"])
+  assert.ok(!next.values.get(storageKey).includes("demo-"))
+})
+
+test("iki sekme aynı misafir listesini bir kez sahiplenir ve cihazlar aynı hesaptan okur", async () => {
+  const values = new Map([[storageKey,'["demo-1","demo-1"]']])
+  const server = new Set()
+  let lock = Promise.resolve()
+  let added = 0
+  function tab(owner) {
+    const snapshots = []
+    const store = createFavoriteStore({
+      owner: async () => owner,
+      storage: () => ({ getItem: key => values.get(key), setItem: (key,value) => values.set(key,value) }),
+      lock: task => lock = lock.then(task),
+      async sync(id, operation) {
+        if (id !== user.id) return []
+        if (operation?.kind === "add") {
+          added++
+          operation.ids.forEach(key => server.add(key))
+        }
+        return [...server]
+      },
+      publish: snapshot => snapshots.push(snapshot),
+      notify() {},
+    })
+    return { store, latest: () => snapshots.at(-1) }
+  }
+  const a = tab(user.id), b = tab(addressId)
+  await Promise.all([a.store.load(), b.store.load()])
+  assert.equal(added, 1)
+  assert.deepEqual(b.latest().ids, [])
+  const other = favoritesFixture()
+  other.owner = user.id
+  other.accounts.set(user.id, server)
+  await other.store.load()
+  assert.deepEqual(other.latest().ids, a.latest().ids)
+  await other.store.toggle("demo-2")
+  await a.store.load()
+  assert.deepEqual(a.latest().ids, ["demo-1","demo-2"])
 })

@@ -94,6 +94,7 @@ function ProductCard({ product }: { product: typeof products[0] }) {
 }
 
 export function Products() {
+  if (process.env.NODE_ENV !== "development") return null
   return (
     <section className="max-w-7xl mx-auto px-4 md:px-6 py-12">
       <div className="flex items-center justify-between mb-8">

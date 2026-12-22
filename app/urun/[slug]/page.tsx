@@ -2,52 +2,27 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { ProductDetail } from "@/components/product-detail"
-import { products } from "@/lib/products"
-import { demoProducts } from "@/lib/demo-products"
+import { bySlug, published } from "@/lib/catalog-server"
+import { CatalogUnavailable, CatalogError } from "@/components/catalog-state"
+
+export const dynamic = "force-dynamic"
 
 interface ProductPageProps {
+  searchParams: Promise<{ sku?: string | string[] }>
   params: Promise<{
     slug: string
   }>
-}
-
-function findProduct(slug: string) {
-  const realProduct = products.find(
-    (product) => product.slug === slug
-  )
-
-  if (realProduct) {
-    return {
-      product: realProduct,
-      isDemo: false,
-    }
-  }
-
-  if (process.env.NODE_ENV === "development") {
-    const demoProduct = demoProducts.find(
-      (product) => product.slug === slug
-    )
-
-    if (demoProduct) {
-      return {
-        product: demoProduct,
-        isDemo: true,
-      }
-    }
-  }
-
-  return null
 }
 
 export async function generateMetadata({
   params,
 }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params
-  const result = findProduct(slug)
+  const product = await bySlug(slug)
 
-  if (!result) {
+  if (!product) {
     return {
-      title: "Ürün Bulunamadı | ROSVENA",
+      title: product === null ? "Katalog | ROSVENA" : "Ürün Bulunamadı | ROSVENA",
       robots: {
         index: false,
         follow: false,
@@ -55,7 +30,7 @@ export async function generateMetadata({
     }
   }
 
-  const { product, isDemo } = result
+  const isDemo = product.id.startsWith("demo-")
 
   return {
     title: `${product.name} | ROSVENA`,
@@ -78,7 +53,7 @@ export async function generateMetadata({
           url: product.image.startsWith("/")
             ? `https://rosvena.com${product.image}`
             : product.image,
-          alt: product.name,
+          alt: product.imageAlts?.[0] ?? product.name,
         },
       ],
     },
@@ -86,20 +61,23 @@ export async function generateMetadata({
 }
 
 export default async function ProductPage({
-  params,
+  params, searchParams,
 }: ProductPageProps) {
   const { slug } = await params
-  const result = findProduct(slug)
+  const product = await bySlug(slug)
 
-  if (!result) {
+  if (product === null) return <CatalogUnavailable />
+  if (!product) {
     notFound()
   }
 
-  const { product, isDemo } = result
+  const isDemo = product.id.startsWith("demo-")
 
-  const catalog = isDemo ? demoProducts : products
+  const catalog = isDemo && process.env.NODE_ENV === "development"
+    ? (await import("@/lib/demo-products")).demoProducts
+    : await published({ category: product.category, limit: 5 })
 
-  const relatedProducts = catalog
+  const relatedProducts = (catalog ?? [])
     .filter(
       (item) =>
         item.category === product.category &&
@@ -107,12 +85,17 @@ export default async function ProductPage({
     )
     .slice(0, 4)
 
+  const { sku } = await searchParams
+  const selected = product.variants?.find(variant => variant.sku === sku)
   return (
-    <ProductDetail
-      key={product.id}
-      product={product}
-      relatedProducts={relatedProducts}
-      isDemo={isDemo}
-    />
+    <>
+      {!catalog && <CatalogError />}
+      <ProductDetail
+        key={product.id + (selected?.sku ?? "")}
+        product={selected ? { ...product, ...selected } : product}
+        relatedProducts={relatedProducts}
+        isDemo={isDemo}
+      />
+    </>
   )
 }

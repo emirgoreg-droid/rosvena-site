@@ -37,7 +37,7 @@ const nextConfig = {
         ],
       },
       {
-        source: "/:section(auth|hesabim|giris-yap|uye-ol|sifremi-unuttum|sifre-yenile|e-posta-dogrula)/:path*",
+        source: "/:section(auth|hesabim|siparis-hazirla|yonetim|giris-yap|uye-ol|sifremi-unuttum|sifre-yenile|e-posta-dogrula)/:path*",
         headers: [
           { key: "Cache-Control", value: "private, no-store" },
           { key: "Referrer-Policy", value: "same-origin" },

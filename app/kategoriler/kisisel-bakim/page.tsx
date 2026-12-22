@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
+import { CatalogListing } from "@/components/catalog-listing"
 
 export const metadata: Metadata = {
   title: "Kişisel Bakım | ROSVENA",
@@ -9,13 +9,14 @@ export const metadata: Metadata = {
   },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function KisiselBakimPage() {
   return (
-    <CategoryShop
+    <CatalogListing
       category="kisisel-bakim"
       title="Kişisel Bakım"
       description="Günlük bakım rutinlerinizi kolaylaştıran pratik aksesuarlar."
-      subcategories={["Bakım Aksesuarları", "Makyaj Düzenleyicileri", "Kişisel Bakım Düzenleyicileri", "Seyahat Aksesuarları"]}
     />
   )
 }

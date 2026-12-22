@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CategoryShop } from "@/components/category-shop"
+import { CatalogListing } from "@/components/catalog-listing"
 
 export const metadata: Metadata = {
   title: "Yeni Ürünler | ROSVENA",
@@ -9,13 +9,14 @@ export const metadata: Metadata = {
   },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function YeniUrunlerPage() {
   return (
-    <CategoryShop
+    <CatalogListing
       newOnly
       title="Yeni Ürünler"
       description="ROSVENA koleksiyonuna yeni eklenen ürünleri keşfedin."
-      subcategories={["Banyo", "Mutfak", "Düzenleyiciler", "Ev & Yaşam", "Kişisel Bakım"]}
     />
   )
 }

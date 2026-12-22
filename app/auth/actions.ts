@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { nameSchema, phoneSchema } from "@/lib/customer-fields"
 import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -85,19 +86,11 @@ const passwordSchema = z.string()
   .regex(/[0-9]/)
   .refine((value) => new TextEncoder().encode(value).length <= 72)
 
-const nameSchema = z.string().trim().min(2).max(100).regex(/^[^\x00-\x1f\x7f]+$/)
-
 const registerSchema = z.object({
   firstName: nameSchema,
   lastName: nameSchema,
   email: emailSchema,
-  phone: z.string().trim().max(30)
-    .transform((value) => value.replace(/[\s()-]/g, ""))
-    .refine(
-      (value) => /^(?:\+90|90|0)?5\d{9}$/.test(value),
-      { message: "Geçerli bir cep telefonu numarası girin." }
-    )
-    .transform((value) => "+90" + value.slice(-10)),
+  phone: phoneSchema,
   password: passwordSchema,
   confirmPassword: z.string().min(12).max(72),
   termsAccepted: z.literal(true),
