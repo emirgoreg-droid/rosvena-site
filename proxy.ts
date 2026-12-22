@@ -8,16 +8,22 @@ export async function proxy(request: NextRequest) {
   const { url, publishableKey } = getSupabaseConfig()
 
   const supabase = createServerClient(url, publishableKey, {
+    cookieOptions: { secure: true, sameSite: "lax", httpOnly: true, path: "/" },
     cookies: {
       getAll() {
         return request.cookies.getAll()
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) => {
           request.cookies.set(name, value)
         })
 
+        const previous = response.cookies.getAll()
         response = NextResponse.next({ request })
+        previous.forEach(cookie => response.cookies.set(cookie))
+        for (const [key, value] of Object.entries(headers ?? {})) {
+          response.headers.set(key, value)
+        }
 
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options)
@@ -28,6 +34,7 @@ export async function proxy(request: NextRequest) {
 
   await supabase.auth.getUser()
 
+  response.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate, max-age=0")
   return response
 }
 
@@ -37,6 +44,7 @@ export const config = {
     "/giris-yap/:path*",
     "/uye-ol/:path*",
     "/sifremi-unuttum/:path*",
+    "/e-posta-dogrula/:path*",
     "/sifre-yenile/:path*",
   ],
 }

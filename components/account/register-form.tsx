@@ -15,6 +15,8 @@ import {
   CheckCircle2,
 } from "lucide-react"
 import { register, type AuthState } from "@/app/auth/actions"
+import { useTurnstileForm } from "./use-turnstile-form"
+import { TurnstileWidget } from "@/components/account/turnstile-widget"
 
 const initialState: AuthState = {}
 
@@ -37,8 +39,10 @@ export function RegisterForm() {
   const [showConfirmPassword, setShowConfirmPassword] =
     useState(false)
 
+  const captcha = useTurnstileForm(pending, true)
+
   return (
-    <form action={action} className="space-y-6">
+    <form action={action} {...captcha.formEvents} className="space-y-6">
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2.5">
@@ -250,9 +254,34 @@ export function RegisterForm() {
         </div>
       )}
 
+      <TurnstileWidget
+        action="register"
+        onToken={captcha.setPrimary}
+        resetKey={captcha.resetKey}
+      />
+
+      <input
+        type="hidden"
+        name="turnstileToken"
+        value={captcha.turnstileToken}
+      />
+
+      <TurnstileWidget
+        action="register_email"
+        onToken={captcha.setSecondary}
+        resetKey={captcha.resetKey}
+        appearance="interaction-only"
+      />
+
+      <input
+        type="hidden"
+        name="emailCaptchaToken"
+        value={captcha.emailCaptchaToken}
+      />
+
       <button
         type="submit"
-        disabled={pending}
+        disabled={captcha.disabled}
         className="flex h-14 w-full items-center justify-center gap-3 rounded-lg border border-[#242321] bg-[#242321] text-base font-semibold text-white shadow-sm transition-colors hover:border-[#856332] hover:bg-[#856332] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {pending ? (
@@ -275,6 +304,11 @@ export function RegisterForm() {
           className="font-semibold text-[#856332] underline-offset-4 hover:underline"
         >
           Giriş Yap
+        </Link>
+      </p>
+      <p className="text-center text-sm text-[#51483D]">
+        <Link href="/e-posta-dogrula" className="font-semibold text-[#856332] underline-offset-4 hover:underline">
+          Doğrulama e-postasını tekrar gönder
         </Link>
       </p>
     </form>

@@ -57,7 +57,7 @@ export default function RosvenaAIChat() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          messages: updatedMessages,
+          messages: updatedMessages.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 1500) })),
         }),
       })
 
@@ -168,6 +168,7 @@ export default function RosvenaAIChat() {
             className="flex gap-2 border-t border-[#B58B55]/20 bg-white p-3"
           >
             <input
+              maxLength={1500}
               value={input}
               onChange={(event) => setInput(event.target.value)}
               placeholder="Mesajınızı yazın..."

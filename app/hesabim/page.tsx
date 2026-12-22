@@ -6,6 +6,8 @@ import { Footer } from "@/components/footer"
 import { createClient } from "@/lib/supabase/server"
 import { logout } from "@/app/auth/actions"
 
+export const dynamic = "force-dynamic"
+
 export const metadata: Metadata = {
   title: "Hesabım | ROSVENA",
   robots: {
@@ -22,7 +24,7 @@ export default async function AccountPage() {
     redirect("/giris-yap")
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("first_name, last_name")
     .eq("id", data.user.id)
@@ -61,7 +63,7 @@ export default async function AccountPage() {
           </div>
 
           <p className="mt-6 text-sm leading-6 text-[#77736D]">
-            ROSVENA müşteri paneliniz hazırlanıyor.
+            {profileError || !profile ? "Profil bilgileriniz şu anda alınamıyor." : "ROSVENA müşteri paneliniz hazırlanıyor."}
           </p>
 
           <form action={logout} className="mt-6">

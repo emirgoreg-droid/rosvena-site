@@ -12,6 +12,8 @@ import {
   LockKeyhole,
 } from "lucide-react"
 import { login, type AuthState } from "@/app/auth/actions"
+import { useTurnstileForm } from "./use-turnstile-form"
+import { TurnstileWidget } from "@/components/account/turnstile-widget"
 
 const initialState: AuthState = {}
 
@@ -25,9 +27,10 @@ export function LoginForm() {
   )
 
   const [showPassword, setShowPassword] = useState(false)
+  const captcha = useTurnstileForm(pending)
 
   return (
-    <form action={action} className="space-y-6">
+    <form action={action} {...captcha.formEvents} className="space-y-6">
 
       <div className="space-y-2.5">
         <label
@@ -106,9 +109,9 @@ export function LoginForm() {
         </div>
 
         <div className="flex justify-end pt-1">
-          <span className="text-xs font-medium text-[#665E53]">
-            Şifre yenileme çok yakında
-          </span>
+          <Link href="/sifremi-unuttum" className="text-xs font-medium text-[#665E53] underline-offset-4 hover:underline">
+            Şifremi unuttum
+          </Link>
         </div>
       </div>
 
@@ -122,9 +125,21 @@ export function LoginForm() {
         </div>
       )}
 
+      <TurnstileWidget
+        action="login"
+        onToken={captcha.setPrimary}
+        resetKey={captcha.resetKey}
+      />
+
+      <input
+        type="hidden"
+        name="turnstileToken"
+        value={captcha.turnstileToken}
+      />
+
       <button
         type="submit"
-        disabled={pending}
+        disabled={captcha.disabled}
         className="flex h-14 w-full items-center justify-center gap-3 rounded-lg border border-[#242321] bg-[#242321] text-base font-semibold text-white shadow-sm transition-colors hover:border-[#856332] hover:bg-[#856332] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {pending ? (
@@ -153,6 +168,11 @@ export function LoginForm() {
         </Link>
       </p>
 
+      <p className="text-center text-sm text-[#51483D]">
+        <Link href="/e-posta-dogrula" className="font-semibold text-[#856332] underline-offset-4 hover:underline">
+          Doğrulama e-postasını tekrar gönder
+        </Link>
+      </p>
     </form>
   )
 }

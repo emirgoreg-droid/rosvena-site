@@ -5,7 +5,7 @@ import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 
 interface AuthShellProps {
-  mode: "login" | "register"
+  mode: "login" | "register" | "help"
   title: string
   description: string
   children: ReactNode

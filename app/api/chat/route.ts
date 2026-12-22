@@ -1,3 +1,6 @@
+import { readChatBody, reserveChat } from "@/lib/security/chat-guard";
+import { getSiteUrl } from "@/lib/supabase/site-url";
+import { z } from "zod";
 
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
@@ -5,10 +8,11 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-  timeout: 20000,
-  maxRetries: 2,
+const chatSchema = z.object({
+  messages: z.array(z.object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().trim().min(1).max(1500),
+  })).min(1).max(10),
 });
 
 const SYSTEM_PROMPT = `
@@ -70,7 +74,14 @@ ve ROSVENA deneyimini en iyi şekilde temsil etmektir.
 `;
 
 export async function POST(request: Request) {
+  let release: ReturnType<typeof reserveChat> = null;
   try {
+    if (request.headers.get("origin") !== getSiteUrl()) {
+      return NextResponse.json({ error: "Geçersiz istek." }, { status: 403 });
+    }
+    if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
+      return NextResponse.json({ error: "JSON bekleniyor." }, { status: 415 });
+    }
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
         { error: "ROSVENA AI şu anda yapılandırılmamış." },
@@ -78,59 +89,30 @@ export async function POST(request: Request) {
       );
     }
 
-    let body: { messages?: unknown };
-
+    let body: unknown;
     try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Gönderilen istek okunamadı." },
-        { status: 400 }
-      );
+      body = await readChatBody(request);
+    } catch (error) {
+      return NextResponse.json({ error: "İstek okunamadı." }, {
+        status: error instanceof RangeError ? 413 : 400,
+      });
     }
-
-    if (!Array.isArray(body.messages) || body.messages.length === 0) {
-      return NextResponse.json(
-        { error: "Lütfen bir mesaj yazın." },
-        { status: 400 }
-      );
+    const parsed = chatSchema.safeParse(body);
+    if (!parsed.success || parsed.data.messages.at(-1)?.role !== "user") {
+      return NextResponse.json({ error: "Geçerli bir mesaj gönderin." }, { status: 400 });
     }
-
-    const conversation = body.messages
-      .filter(
-        (message): message is {
-          role: "user" | "assistant";
-          content: string;
-        } =>
-          message !== null &&
-          typeof message === "object" &&
-          ["user", "assistant"].includes(
-            (message as { role?: string }).role ?? ""
-          ) &&
-          typeof (message as { content?: unknown }).content === "string" &&
-          (message as { content: string }).content.trim().length > 0
-      )
-      .slice(-10)
-      .map((message) => ({
-        role: message.role,
-        content: message.content.slice(0, 1500),
-      }));
-
-    if (
-      conversation.length === 0 ||
-      conversation[conversation.length - 1].role !== "user"
-    ) {
-      return NextResponse.json(
-        { error: "Lütfen geçerli bir mesaj gönderin." },
-        { status: 400 }
-      );
+    release = reserveChat();
+    if (!release) {
+      return NextResponse.json({ error: "Lütfen biraz sonra tekrar deneyin." }, { status: 429 });
     }
-
+    const openai = new OpenAI({ timeout: 20000, maxRetries: 0 });
+    const conversation = parsed.data.messages;
     const response = await openai.responses.create({
       model: "gpt-4.1-mini",
       instructions: SYSTEM_PROMPT,
       input: conversation,
       max_output_tokens: 400,
+      store: false,
     });
 
     const reply = response.output_text?.trim();
@@ -149,7 +131,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ reply });
   } catch (error) {
-    console.error("ROSVENA AI error:", error);
+
 
     if (error instanceof OpenAI.APIConnectionTimeoutError) {
       return NextResponse.json(
@@ -189,5 +171,7 @@ export async function POST(request: Request) {
       },
       { status: 500 }
     );
+  } finally {
+    release?.();
   }
 }
