@@ -24,7 +24,7 @@ export function ComingSoon() {
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[#C6A47A] to-transparent" />
 
           <p className="text-[#B18B58] text-xs md:text-sm tracking-[0.35em] font-semibold mb-5">
-            YAKINDA ROSVENA'DA
+            YAKINDA ROSVENA&apos;DA
           </p>
 
           <div className="flex items-center justify-center gap-4 mb-5">
