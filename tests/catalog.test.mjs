@@ -193,3 +193,15 @@ test("kategori çifti ve favori dış anahtarı eşleşmeyen kayıtları reddede
     assert.throws(()=>db.exec("DELETE FROM products"),/FOREIGN KEY/)
   } finally { db.close() }
 })
+
+test("uploaded cover stays product-bound and requires active catalog data",()=>{
+  const picture = crypto.randomUUID()
+  const uploaded = {id:picture,image_path:`products/${id}/${picture}.webp`,alt_text:"Kapak",is_cover:true,sort_order:2}
+  const product = {...row,product_images:[uploaded,{...uploaded,image_path:"/images/item.jpg",is_cover:false}]}
+  assert.deepEqual(mapProduct(product).images,[`/api/product-images/${id}?image=${picture}`,"/images/item.jpg"])
+  assert.equal(mapProduct({...product,id:crypto.randomUUID()}).image,"/images/item.jpg")
+  for(const change of [{status:"draft"},{categories:{...category,active:false}},
+    {subcategories:{...category,active:false}},{product_variants:[]}]) {
+    assert.throws(()=>mapProduct({...product,...change}))
+  }
+})

@@ -12,7 +12,7 @@ export async function staff(required?:Permission) {
   const result = await db.rpc("staff_permissions")
   const permissions = rights.array().min(1).safeParse(result.data)
   if (result.error || !permissions.success || (required && !permissions.data.includes(required))) return null
-  return {db,permissions:permissions.data}
+  return {db,userId:user.id,permissions:permissions.data}
 }
 
 const uuid = z.string().uuid()
@@ -32,7 +32,7 @@ export const forms = {
     description:z.string().trim().max(12000),short:z.string().trim().max(500),sale:flag,fresh:flag,status}),
   variant:z.object({id,parent:uuid,sku,color:label,size:label,price:amount,discount:amount.nullable(),active:flag})
     .refine(v=>v.discount===null || v.discount<v.price),
-  image:z.object({id,parent:uuid,path:z.string().regex(/^\/images\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp|avif)$/),
+  image:z.object({id:z.null(),parent:uuid,path:z.string().regex(/^\/images\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp|avif)$/),
     alt:short,cover:flag,position:nonnegative}),
   stock:z.object({id:uuid,delta:number.refine(n=>n!==0),reason:z.string().trim().min(3).max(300)}),
   threshold:z.object({id:uuid,threshold:nonnegative}),

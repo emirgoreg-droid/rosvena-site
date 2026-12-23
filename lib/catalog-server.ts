@@ -8,7 +8,7 @@ const fields = `
   id,slug,name,brand,short_description,description,status,created_at,sale_enabled,is_new,
   categories!inner(slug,name,active),subcategories(slug,name,active),
   product_variants!inner(id,sku,color,size_label,currency,price_kurus,discount_kurus,in_stock,active,sort_order),
-  product_images(image_path,alt_text,is_cover,sort_order)
+  product_images(id,image_path,alt_text,is_cover,sort_order)
 ` as const
 
 export const directory = cache(async () => {

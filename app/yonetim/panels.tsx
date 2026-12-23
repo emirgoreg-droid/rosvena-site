@@ -1,3 +1,4 @@
+import { Gallery } from "./gallery"
 import type { z } from "zod"
 import type { catalog, warehouse } from "@/lib/staff"
 import { StaffForm } from "./form"
@@ -44,7 +45,7 @@ function ProductForm({item,categories}:{item?:Item;categories:Catalog["categorie
 
 function Options({item}:{item:Item}) {
   return <>
-    <p className="my-4">Stok girişlerini stok yönetiminden yapın. Görsellerde yalnız mevcut yerel dosyalar kullanılabilir.</p>
+    <p className="my-4">Stok girişlerini stok yönetiminden yapın.</p>
     {[...item.variants,undefined].map(v=><details key={v?.id ?? "new"} className={box}>
       <summary>{v?.sku ?? "Varyant ekle"}</summary>
       <StaffForm kind="variant">
@@ -57,16 +58,17 @@ function Options({item}:{item:Item}) {
         <Check name="active" label="Etkin" value={v?.active}/>
       </StaffForm>
     </details>)}
-    {[...item.images,undefined].map(i=><details key={i?.id ?? "image"} className={box}>
-      <summary>{i?.alt ?? "Görsel ekle"}</summary>
+    <Gallery product={item.id} images={item.images}/>
+    <details className={box}>
+      <summary>Yerel görsel ekle</summary>
       <StaffForm kind="image">
-        <input type="hidden" name="parent" value={item.id}/><input type="hidden" name="id" value={i?.id ?? ""}/>
-        <Input name="path" label="Görsel yolu (/images/…)" value={i?.path}/>
-        <Input name="alt" label="Alternatif metin" value={i?.alt}/>
-        <Input name="position" label="Sıra" type="number" value={i?.position ?? 0}/>
-        <Check name="cover" label="Kapak görseli" value={i?.cover}/>
+        <input type="hidden" name="parent" value={item.id}/>
+        <Input name="path" label="Görsel yolu (/images/…)"/>
+        <Input name="alt" label="Alternatif metin"/>
+        <Input name="position" label="Sıra" type="number" value={item.images.length}/>
+        <Check name="cover" label="Kapak görseli"/>
       </StaffForm>
-    </details>)}
+    </details>
   </>
 }
 

@@ -1,3 +1,4 @@
+import { imageUrl } from "@/lib/image-path"
 import { z } from "zod"
 import type { Product, Variant } from "@/lib/products"
 
@@ -11,7 +12,7 @@ const option = z.object({
   in_stock: z.boolean(), active: z.literal(true), sort_order: order,
 }).refine(row => row.discount_kurus === null || row.discount_kurus < row.price_kurus)
 const image = z.object({
-  image_path: path, alt_text: z.string().min(1), is_cover: z.boolean(), sort_order: order,
+  id: z.string().uuid().optional(), image_path: path, alt_text: z.string().min(1), is_cover: z.boolean(), sort_order: order,
 })
 const category = z.object({ slug, name: z.string().min(1), active: z.literal(true) })
 export const directorySchema = category.extend({
@@ -35,8 +36,10 @@ export function mapProduct(row: unknown): Product {
       inStock: v.in_stock, price: v.discount_kurus ?? v.price_kurus,
       originalPrice: v.discount_kurus === null ? undefined : v.price_kurus,
     }))
-  // Storage yapılandırılana dek yalnız aynı sitedeki görseller sunulur.
-  const images = data.product_images.filter(item => item.image_path.startsWith("/images/"))
+  const images = data.product_images.flatMap(item => {
+    const url = imageUrl(data.id, item.id, item.image_path)
+    return url ? [{...item, image_path:url}] : []
+  })
     .sort((a,b) => Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order ||
       a.image_path.localeCompare(b.image_path))
   return {
