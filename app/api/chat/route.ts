@@ -5,11 +5,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-  timeout: 20000,
-  maxRetries: 2,
-});
+let openai: OpenAI | undefined;
 
 const SYSTEM_PROMPT = `
 Sen ROSVENA markasının yapay zekâ destekli müşteri danışmanısın.
@@ -89,7 +85,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+    if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       return NextResponse.json(
         { error: "Lütfen bir mesaj yazın." },
         { status: 400 }
@@ -126,6 +122,11 @@ export async function POST(request: Request) {
       );
     }
 
+    openai ??= new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+      timeout: 20000,
+      maxRetries: 2,
+    });
     const response = await openai.responses.create({
       model: "gpt-4.1-mini",
       instructions: SYSTEM_PROMPT,
@@ -149,7 +150,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ reply });
   } catch (error) {
-    console.error("ROSVENA AI error:", error);
+    console.error("ROSVENA AI request failed");
 
     if (error instanceof OpenAI.APIConnectionTimeoutError) {
       return NextResponse.json(

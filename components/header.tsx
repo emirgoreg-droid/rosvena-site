@@ -3,6 +3,7 @@
 
 import { Bodoni_Moda } from "next/font/google"
 import Link from "next/link"
+import Image from "next/image"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import type { FormEvent } from "react"
@@ -129,7 +130,10 @@ export function Header() {
             href="/"
             className="flex shrink-0 items-center gap-2 md:gap-2.5 md:justify-self-start"
           >
-            <img
+            <Image
+              width={68}
+              height={72}
+              loading="eager"
               src="/rosvena-logo-altin.png"
               alt="ROSVENA"
               className="h-[62px] w-[58px] object-contain md:h-[72px] md:w-[68px]"
