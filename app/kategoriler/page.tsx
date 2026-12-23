@@ -4,6 +4,10 @@ import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
+import { publicPage } from "@/lib/brand"
+
+export const metadata = publicPage("/kategoriler", "Kategoriler | ROSVENA",
+  "ROSVENA’nın banyo, mutfak, düzenleyiciler, ev ve yaşam ile kişisel bakım kategorilerini keşfedin.")
 
 const categories = [
   {

@@ -1,5 +1,6 @@
 
 import type { Metadata } from 'next'
+import { origin, summary } from '@/lib/brand'
 import { Playfair_Display, Inter } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import RosvenaAIChat from '../components/rosvena-ai-chat'
@@ -19,10 +20,14 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: 'ROSVENA | Yaşam Alanını Kolaylaştır',
-  description: 'ROSVENA, eviniz için pratik, estetik ve kullanışlı çözümler sunar.',
+  metadataBase: new URL(origin),
+  applicationName: 'ROSVENA',
+  description: summary,
   icons: {
-    icon: '/rosvena-logo-yeni.png',
-    apple: '/rosvena-logo-yeni.png',
+    icon: [96, 48, 32, 192, 512].map(size => ({
+      url: `/rosvena-r-${size}.png`, sizes: `${size}x${size}`, type: 'image/png',
+    })),
+    apple: [{ url: '/rosvena-r-180.png', sizes: '180x180', type: 'image/png' }],
   },
 }
 
