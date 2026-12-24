@@ -3,6 +3,17 @@ import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { parsePrice } from "@/lib/products"
 
+import { contentSchema } from "@/lib/product-content"
+
+function validateContent<T extends {category:string;content?:unknown}>(item:T,ctx:z.RefinementCtx) {
+  const result=contentSchema(item.category).safeParse(item.content ?? {})
+  if (!result.success || item.content===null) {
+    ctx.addIssue({code:"custom",message:"Geçersiz ürün içeriği"})
+    return z.NEVER
+  }
+  return {...item,content:result.data}
+}
+
 const rights = z.enum(["products","stock","cost","orders"])
 export type Permission = z.infer<typeof rights>
 export async function staff(required?:Permission) {
@@ -29,7 +40,7 @@ const nonnegative = number.refine(n=>n>=0)
 
 export const forms = {
   product:z.object({id,name:short,brand:short,slug,category:slug,sub:slug.nullable(),
-    description:z.string().trim().max(12000),short:z.string().trim().max(500),sale:flag,fresh:flag,status}),
+    description:z.string().trim().max(12000),short:z.string().trim().max(500),sale:flag,fresh:flag,status,content:z.unknown().optional()}).transform(validateContent),
   variant:z.object({id,parent:uuid,sku,color:label,size:label,price:amount,discount:amount.nullable(),active:flag})
     .refine(v=>v.discount===null || v.discount<v.price),
   image:z.object({id:z.null(),parent:uuid,path:z.string().regex(/^\/images\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp|avif)$/),
@@ -47,7 +58,7 @@ export const dashboard = z.object({
 export const catalog = z.object({
   categories:category.extend({children:category.array()}).array(),
   products:z.object({id:uuid,name:z.string(),slug,status,brand:z.string(),short:z.string(),description:z.string(),
-    category:slug,sub:slug.nullable(),sale:z.boolean(),fresh:z.boolean(),variants:variant.array(),images:picture.array()}).array(),
+    category:slug,sub:slug.nullable(),sale:z.boolean(),fresh:z.boolean(),variants:variant.array(),images:picture.array(),content:z.unknown().optional()}).transform(validateContent).array(),
 })
 export const warehouse = z.object({
   variants:z.object({id:uuid,sku,name:z.string(),stock:z.number(),reserved:z.number(),threshold:z.number().nullable()}).array(),

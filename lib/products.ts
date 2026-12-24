@@ -37,6 +37,7 @@ export interface Product {
   sku?: string
   material?: string
   dimensions?: string
+  technical?: [string,string][]
   features?: string[]
   installation?: string
   careInstructions?: string

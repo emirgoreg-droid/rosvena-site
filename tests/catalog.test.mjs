@@ -205,3 +205,12 @@ test("uploaded cover stays product-bound and requires active catalog data",()=>{
     assert.throws(()=>mapProduct({...product,...change}))
   }
 })
+
+test("Ürün içeriği eski kayıtları ve özellik sırasını korur, yabancı alanları yayımlamaz",()=>{
+  assert.deepEqual(mapProduct(row).technical,[])
+  const content={features:["İkinci","Birinci"],material:"Çelik",finish:"Mat"}
+  const product=mapProduct({...row,content})
+  assert.deepEqual(product.features,content.features)
+  assert.deepEqual(product.technical,[["Malzeme","Çelik"],["Yüzey kaplaması","Mat"]])
+  assert.deepEqual(mapProduct({...row,content:{volume:"1 L"}}).technical,[])
+})

@@ -1,3 +1,4 @@
+import { contentSchema, commonFields, extraFields } from "@/lib/product-content"
 import { imageUrl } from "@/lib/image-path"
 import { z } from "zod"
 import type { Product, Variant } from "@/lib/products"
@@ -21,7 +22,7 @@ export const directorySchema = category.extend({
 })
 const schema = z.object({
   id: z.string().uuid(), slug, name: z.string().min(1), brand: z.string().min(1),
-  short_description: z.string(), description: z.string(), status: z.literal("published"),
+  content:z.unknown().optional(), short_description: z.string(), description: z.string(), status: z.literal("published"),
   created_at: z.string().datetime({ offset: true }), sale_enabled: z.boolean(), is_new: z.boolean(),
   categories: category, subcategories: category.nullable(),
   product_variants: z.array(option).min(1), product_images: z.array(image),
@@ -29,6 +30,12 @@ const schema = z.object({
 
 export function mapProduct(row: unknown): Product {
   const data = schema.parse(row)
+  const content = contentSchema(data.categories.slug).safeParse(data.content).data
+  const technical = Object.entries({...commonFields,...extraFields(data.categories.slug)})
+    .flatMap(([labelKey,label])=>{
+      const value=content?.[labelKey]
+      return typeof value==="string" ? [[label,value] as [string,string]] : []
+    })
   const variants: Variant[] = data.product_variants
     .sort((a,b) => Number(b.in_stock) - Number(a.in_stock) || a.sort_order - b.sort_order || a.sku.localeCompare(b.sku))
     .map(v => ({
@@ -50,6 +57,7 @@ export function mapProduct(row: unknown): Product {
     createdAt: data.created_at, saleEnabled: data.sale_enabled, isNew: data.is_new,
     image: images[0]?.image_path ?? "/placeholder.svg",
     images: images.map(item => item.image_path), imageAlts: images.map(item => item.alt_text),
+    technical, features:content?.features,
     stock: null, variants, ...variants[0],
   }
 }

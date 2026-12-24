@@ -30,6 +30,7 @@ import {
 interface ProductDetailProps {
   product: Product
   relatedProducts: Product[]
+  deliveryAndReturns?: string
   isDemo?: boolean
 }
 
@@ -38,6 +39,7 @@ type DetailTab = "description" | "specifications" | "delivery"
 export function ProductDetail({
   product: base,
   relatedProducts,
+  deliveryAndReturns,
   isDemo = false,
 }: ProductDetailProps) {
   const [selected, setSelected] = useState(() => Math.max(0, base.variants?.findIndex(v => v.sku === base.sku) ?? 0))
@@ -66,8 +68,9 @@ export function ProductDetail({
   const [activeImage, setActiveImage] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [zoomOpen, setZoomOpen] = useState(false)
-  const [activeTab, setActiveTab] =
-    useState<DetailTab>("description")
+  const [chosenTab, setActiveTab] = useState<DetailTab>("description")
+  const details = (product.details || product.description).trim()
+  const summary = product.description.trim()
 
   const maxQuantity = Math.max(1, product.stock ?? 999)
 
@@ -92,23 +95,26 @@ export function ProductDetail({
     ["Alt kategori", product.subcategory],
     ["Renk", product.color],
     ["Malzeme", product.material],
-    ["Ölçüler", product.dimensions],
+    [product.technical?.some(([key])=>key==="Ölçüler") ? "Varyant ölçüsü" : "Ölçüler", product.dimensions],
+    ...(product.technical ?? []),
     ["Montaj", product.installation],
     ["Bakım ve temizlik", product.careInstructions],
   ].filter(([, value]) => Boolean(value))
 
-  const tabs: { id: DetailTab; label: string }[] = [
+  const tabs = ([
     { id: "description", label: "Ürün Açıklaması" },
     { id: "specifications", label: "Teknik Özellikler" },
     { id: "delivery", label: "Teslimat ve İade" },
-  ]
+  ] as const).filter(tab => tab.id === "description" ? details || product.features?.length
+    : tab.id === "specifications" ? specifications.length : true)
+  const activeTab = tabs.find(tab => tab.id === chosenTab)?.id ?? tabs[0].id
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F5F4F1] text-[#242321]">
       <Header />
 
       <main className="flex-1">
-        <div className="mx-auto max-w-[1600px] px-5 md:px-10 lg:px-14">
+        <div className="mx-auto max-w-[1680px] px-4 sm:px-7 lg:px-10 xl:px-12 [overflow-wrap:anywhere]">
 
           {/* BREADCRUMB */}
           <nav
@@ -142,7 +148,7 @@ export function ProductDetail({
           )}
 
           {/* MAIN PRODUCT */}
-          <section className="grid items-start gap-8 pb-12 lg:grid-cols-2 lg:gap-16">
+          <section className="grid items-start gap-6 pb-10 md:grid-cols-2 md:gap-8 lg:gap-14 lg:pb-16">
 
             {/* PRODUCT GALLERY */}
             <div>
@@ -152,7 +158,7 @@ export function ProductDetail({
                   alt={product.imageAlts?.[activeImage] ?? product.name}
                   fill
                   priority
-                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  sizes="(max-width: 767px) 100vw, (min-width: 1680px) 770px, 50vw"
                   className="object-contain"
                 />
 
@@ -181,7 +187,7 @@ export function ProductDetail({
               </div>
 
               {images.length > 1 && (
-                <div className="mt-4 flex gap-3 overflow-x-auto pb-2">
+                <div className="mt-3 flex snap-x gap-2 overflow-x-auto md:gap-3 pb-2">
                   {images.map((image, index) => (
                     <button
                       key={image}
@@ -189,7 +195,7 @@ export function ProductDetail({
                       aria-label={`${index + 1}. ürün görseli`}
                       aria-pressed={activeImage === index}
                       onClick={() => setActiveImage(index)}
-                      className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2 bg-[#EDEBE7] md:h-24 md:w-24 ${
+                      className={`relative h-16 w-16 shrink-0 snap-start overflow-hidden rounded-lg border-2 bg-[#EDEBE7] md:h-20 md:w-20 xl:h-24 xl:w-24 ${
                         activeImage === index
                           ? "border-[#B58B55]"
                           : "border-[#E2DED7]"
@@ -214,7 +220,7 @@ export function ProductDetail({
                 ROSVENA COLLECTION
               </span>
 
-              <h1 className="mt-4 font-serif text-3xl leading-tight md:text-4xl">
+              <h1 className="mt-4 font-serif text-3xl leading-tight lg:text-4xl xl:text-[2.625rem]">
                 {product.name}
               </h1>
 
@@ -243,11 +249,11 @@ export function ProductDetail({
                 )}
               </div>
 
-              <div className="mt-6 border-y border-[#E2DED7] py-6">
-                <p className="text-sm leading-7 text-[#77736D]">
-                  {product.description}
+              {summary && summary !== details && (
+                <p className="mt-5 max-w-prose whitespace-pre-line border-y border-[#E2DED7] py-5 text-base leading-7 text-[#57524B]">
+                  {summary}
                 </p>
-              </div>
+              )}
 
               {base.variants && base.variants.length > 1 ? (
                 <fieldset className="mt-6">
@@ -407,18 +413,18 @@ export function ProductDetail({
           </section>
 
           {/* PRODUCT DETAILS */}
-          <section className="border-y border-[#E2DED7] py-2">
-            <div className="flex gap-6 overflow-x-auto md:gap-10">
+          <section className="overflow-hidden rounded-xl border border-[#DED7CA] bg-[#FCFBF9]">
+            <div className="flex bg-[#F3EFE8] md:gap-6 md:px-7">
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   aria-pressed={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`shrink-0 border-b-2 px-1 py-5 text-xs font-medium transition-colors md:text-sm ${
+                  className={`min-w-0 flex-1 border-b-2 px-1 py-4 text-sm font-medium md:flex-none md:px-3 md:text-base ${
                     activeTab === tab.id
-                      ? "border-[#B58B55] text-[#957344]"
-                      : "border-transparent text-[#77736D] hover:text-[#242321]"
+                      ? "border-[#AC8045] text-[#765321]"
+                      : "border-transparent text-[#57524B] hover:text-[#242321]"
                   }`}
                 >
                   {tab.label}
@@ -426,10 +432,10 @@ export function ProductDetail({
               ))}
             </div>
 
-            <div className="min-h-[180px] border-t border-[#E2DED7] py-8">
+            <div className="border-t border-[#E2DED7] p-5 md:p-8">
               {activeTab === "description" && (
-                <div className="max-w-3xl text-sm leading-7 text-[#77736D]">
-                  <p className="whitespace-pre-line">{product.details || product.description}</p>
+                <div className="max-w-prose whitespace-pre-line text-base leading-8 text-[#514D47]">
+                  {details && <p>{details}</p>}
 
                   {product.features &&
                     product.features.length > 0 && (
@@ -443,23 +449,22 @@ export function ProductDetail({
               )}
 
               {activeTab === "specifications" && (
-                <dl className="max-w-3xl overflow-hidden rounded-lg border border-[#E2DED7]">
+                <dl className="max-w-4xl overflow-hidden rounded-lg border border-[#E2DED7]">
                   {specifications.map(([label, value]) => (
                     <div
                       key={label}
-                      className="grid grid-cols-[1fr_1.5fr] gap-4 border-b border-[#E2DED7] bg-[#FCFBF9] px-4 py-4 text-sm last:border-b-0"
+                      className="grid gap-1 sm:grid-cols-[1fr_2fr] sm:gap-4 border-b border-[#E2DED7] px-4 py-3 leading-7 odd:bg-[#F6F3EE] last:border-b-0"
                     >
                       <dt className="font-medium">{label}</dt>
-                      <dd className="text-[#77736D]">{value}</dd>
+                      <dd className="whitespace-pre-line text-[#514D47]">{value}</dd>
                     </div>
                   ))}
                 </dl>
               )}
 
               {activeTab === "delivery" && (
-                <p className="max-w-3xl text-sm leading-7 text-[#77736D]">
-                  Teslimat, kargo ve iade koşullarımız satış
-                  başlangıcından önce açıklanacaktır.
+                <p className="max-w-prose whitespace-pre-line text-base leading-8 text-[#514D47]">
+                  {deliveryAndReturns?.trim() || "Teslimat ve iade bilgileri henüz yayımlanmadı."}
                 </p>
               )}
             </div>

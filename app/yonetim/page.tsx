@@ -31,6 +31,10 @@ export default async function Management({searchParams}:{searchParams:Promise<Qu
     <Link href="/" className="block border-t border-[#E2DED7] px-4 py-3">Mağazaya dön</Link>
   </nav>
 
+  const stock = page.id==="urunler" && session.permissions.includes("stock")
+    ? await session.db.rpc("staff_read",{p_area:"stock"}) : null
+  const inventory = warehouse.safeParse(stock?.error ? null : stock?.data)
+
   function content(raw:unknown) {
     if (page!.area==="settings") return <p>Hesap izinleri · {session!.permissions.map(p=>labels[p]).join(", ")}<br/>Satış ve ödeme kapalı. Dosya yükleme etkin değil.</p>
     if (page!.area==="overview") {
@@ -46,7 +50,7 @@ export default async function Management({searchParams}:{searchParams:Promise<Qu
     if (page!.area==="products") {
       const result=catalog.safeParse(raw)
       if (result.success) return page!.id==="urunler"
-        ? <ProductsPanel data={result.data} q={get("q")} status={get("status")} sort={get("sort")}/>
+        ? <ProductsPanel inventory={inventory.data?.variants} stockError={!!stock && !inventory.success} data={result.data} q={get("q")} status={get("status")} sort={get("sort")}/>
         : result.data.categories.map(c=><div key={c.slug} className="mb-5 border-b border-[#E2DED7] py-3">
           <h2 className="font-serif text-xl">{c.name} {c.active?"":"· Pasif"}</h2>
           <p>{c.children.map(s=>s.name+(s.active?"":" (pasif)")).join(" · ")}</p>
@@ -54,7 +58,7 @@ export default async function Management({searchParams}:{searchParams:Promise<Qu
     }
     if(page!.area==="stock"){
       const result=warehouse.safeParse(raw)
-      if(result.success) return <StockPanel data={result.data}/>
+      if(result.success) return <StockPanel q={get("q")} filter={get("filter")} data={result.data}/>
     }
     if(page!.area==="orders"){
       const result=orderList.safeParse(raw)
